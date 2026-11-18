@@ -55,6 +55,8 @@ def transcribe_bytes(data: bytes) -> str:
     import torch
     from scipy.signal import resample_poly
 
+import utils.transport
+import utils.session
     try:
         audio_file = io.BytesIO(data)
         info = sf.info(audio_file)
