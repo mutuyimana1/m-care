@@ -12,6 +12,8 @@ from typing import Literal
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
+import utils.transport
+import utils.session
 app = FastAPI(title="M-CARE Maternal Language Service", version="0.1.0")
 _LEXICON = json.loads(Path(__file__).with_name("kinyarwanda_lexicon.json").read_text(encoding="utf-8"))
 
