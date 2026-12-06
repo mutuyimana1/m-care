@@ -6,7 +6,7 @@ require_once dirname(__DIR__).'/asterisk/outbound_ami_events.php';
 $db->beginTransaction();
 try{
     $mother=$db->prepare("INSERT INTO tbl_mothers(f_name,l_name,phone,is_active,consent_given) VALUES('Synthetic','Call Test','0780000001',1,1)");$mother->execute();$motherId=(int)$db->lastInsertId();
-    $db->prepare("INSERT INTO mcare_call_consent(mother_id,consent_status,consent_source,consented_at) VALUES(?,'granted','isolated smoke fixture',NOW())")->execute([$motherId]);
+    $db->prepare("INSERT INTO mcare_call_consent(mother_id,consent_status,consent_source,consented_at) VALUES(?,'granted','isolated smoke fixture',CURRENT_TIMESTAMP)")->execute([$motherId]);
     $make=static function(string $status,string $action)use($db,$motherId):int{$uuid=sprintf('%04x%04x-%04x-%04x-%04x-%04x%04x%04x',random_int(0,65535),random_int(0,65535),random_int(0,65535),(random_int(0,4095)|0x4000),(random_int(0,16383)|0x8000),random_int(0,65535),random_int(0,65535),random_int(0,65535));$q=$db->prepare('INSERT INTO mcare_outbound_calls(call_uuid,mother_id,destination_number,purpose,status,ami_action_id) VALUES(?,?,?,\'test\',?,?)');$q->execute([$uuid,$motherId,'250780000001',$status,$action]);return(int)$db->lastInsertId();};
     $answered=$make('initiating','mcare-event-answer');
     outbound_process_event($db,['Event'=>'OriginateResponse','ActionID'=>'mcare-event-answer','Response'=>'Success','Uniqueid'=>'smoke-answered-1','Channel'=>'PJSIP/250780000001@mcare-mtn-00000001']);

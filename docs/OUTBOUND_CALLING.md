@@ -2,7 +2,7 @@
 
 ## Phase 1 findings
 
-- The existing PHP application uses PDO/MySQL, authenticated sessions, CSRF checks, and role/facility/CHW scoping. `tbl_mothers` already stores the phone and preferred language. `tbl_mothers.consent_given` is a general registration flag; it is not specific enough to authorize automated telephone calls.
+- The existing PHP application uses PDO with MySQL/MariaDB, authenticated sessions, CSRF checks, and role/facility/CHW scoping. `tbl_mothers` already stores the phone and preferred language. `tbl_mothers.consent_given` is a general registration flag; it is not specific enough to authorize automated telephone calls.
 - `tbl_reminders` and ANC follow-up dates already exist, but there is no outbound call queue or job runner. There is no dedicated appointment or medication-schedule table.
 - The IVR development lab and `asterisk/agi/mcare_ivr.php` are intentionally synthetic/inbound. The simulator never contacts Asterisk. Existing synthetic `ivr_calls` cannot be used as live call records.
 - Existing IVR prompt storage and WAV upload flow can be reused. The local Python services support offline Kinyarwanda audio transcription/intent work; they do not provide live telephone audio speech-to-text or text-to-speech. The outbound call therefore uses DTMF and prerecorded prompts. AI does not control calls or make clinical decisions.
@@ -33,7 +33,7 @@ The existing SIM number `0788708084` must not be sent as caller ID unless MTN au
 
 ## Required deployment configuration
 
-1. Start the existing XAMPP MySQL/MariaDB service, back up `care_db`, then apply `migrations/012_outbound_calling.sql`, `migrations/013_outbound_reminder_queue.sql`, and `migrations/014_outbound_queue_priority.sql` in order using the normal project database account.
+1. For a fresh installation, import `mysql_schema.sql`; it includes the current outbound tables. For an existing installation, back up the database and apply only the required migrations that have not already been applied. The web and mobile APIs use MySQL/MariaDB.
 2. Contact MTN Enterprise Business at 3111 or sales.rw@mtn.com and request MTN Unicall SIP trunking for outbound Rwanda mobile calls from Asterisk 22. Ask for the integration parameters listed below, a permitted test destination, and the approved caller ID.
 3. Review the current live Asterisk configuration as an administrator and back it up. Do not replace the existing PJSIP, dialplan, or AMI files. Merge the outbound examples after substituting only MTN-supplied values. Keep AMI bound to `127.0.0.1`; use a long random AMI secret and a trunk credential stored in a root/asterisk-readable private configuration file.
 4. Install the AMI values in a root-owned environment source used by Apache PHP and the event-listener service. `apache/mcare-outbound.conf.example` is a template for a private Apache server/vhost configuration; do not put the AMI secret in `.htaccess`. The listener needs the same database connection as the application. Keep secrets out of PHP source, browser JavaScript, and the repository.

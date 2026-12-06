@@ -70,11 +70,11 @@ try {
             $cq=$db->prepare("SELECT consent_status,consented_at FROM mcare_call_consent WHERE mother_id=?");$cq->execute([$motherId]);$consent=$cq->fetch(PDO::FETCH_ASSOC);
             $number=$mother?outbound_normalize_phone((string)$mother['phone']):null;
             if(!$number||!$consent||$consent['consent_status']!=='granted'||empty($consent['consented_at'])){$skipped++;continue;}
-            $dupe=$db->prepare("SELECT call_id FROM mcare_outbound_calls WHERE mother_id=? AND (status IN ('pending','queued','initiating','ringing','answered','in_progress') OR created_at>=DATE_SUB(NOW(),INTERVAL 24 HOUR)) LIMIT 1");$dupe->execute([$motherId]);
+            $dupe=$db->prepare("SELECT call_id FROM mcare_outbound_calls WHERE mother_id=? AND (status IN ('pending','queued','initiating','ringing','answered','in_progress') OR created_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 24 HOUR)) LIMIT 1");$dupe->execute([$motherId]);
             if($dupe->fetchColumn()){$skipped++;continue;}
             $uuid=sprintf('%04x%04x-%04x-%04x-%04x-%04x%04x%04x',random_int(0,65535),random_int(0,65535),random_int(0,65535),(random_int(0,4095)|0x4000),(random_int(0,16383)|0x8000),random_int(0,65535),random_int(0,65535),random_int(0,65535));
             $language=($mother['preferred_language']??'rw')==='en'?'en':'rw';
-            $insert=$db->prepare("INSERT INTO mcare_outbound_calls(call_uuid,mother_id,destination_number,purpose,language,status,call_priority,scheduled_at,initiated_by) VALUES(?,?,?,?,?,'queued',?,NOW(),?)");$insert->execute([$uuid,$motherId,$number,$purpose,$language,$priority,$userId]);$callId=(int)$db->lastInsertId();
+            $insert=$db->prepare("INSERT INTO mcare_outbound_calls(call_uuid,mother_id,destination_number,purpose,language,status,call_priority,scheduled_at,initiated_by) VALUES(?,?,?,?,?,'queued',?,CURRENT_TIMESTAMP,?)");$insert->execute([$uuid,$motherId,$number,$purpose,$language,$priority,$userId]);$callId=(int)$db->lastInsertId();
             $db->prepare("INSERT INTO mcare_outbound_call_events(call_id,event_type,event_detail) VALUES(?,'bulk_call_queued',?)")->execute([$callId,'Staff-selected batch call queued']);$queued++;
         }
         $db->commit();
@@ -118,7 +118,7 @@ try {
         $active=$db->query("SELECT COUNT(*) FROM mcare_outbound_calls WHERE status IN ('pending','initiating','ringing','answered','in_progress')")->fetchColumn();
         $capacity=max(1,min(20,(int)(getenv('MCARE_OUTBOUND_MAX_CONCURRENT')?:2)));
         if((int)$active >= $capacity){$db->rollBack();outbound_json(['ok'=>false,'error'=>'The outbound call concurrency limit has been reached. Try again later.'],429);}
-        if($retryOf===0){$dupe=$db->prepare("SELECT call_id FROM mcare_outbound_calls WHERE mother_id=? AND (status IN ('pending','queued','initiating','ringing','answered','in_progress') OR created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)) LIMIT 1");$dupe->execute([$motherId]);if($dupe->fetchColumn()){$db->rollBack();outbound_json(['ok'=>false,'error'=>'A call is already active or was placed for this mother in the last 24 hours.'],409);}}
+        if($retryOf===0){$dupe=$db->prepare("SELECT call_id FROM mcare_outbound_calls WHERE mother_id=? AND (status IN ('pending','queued','initiating','ringing','answered','in_progress') OR created_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 24 HOUR)) LIMIT 1");$dupe->execute([$motherId]);if($dupe->fetchColumn()){$db->rollBack();outbound_json(['ok'=>false,'error'=>'A call is already active or was placed for this mother in the last 24 hours.'],409);}}
         $language=($mother['preferred_language']??'rw')==='en'?'en':'rw';
         $uuid=sprintf('%04x%04x-%04x-%04x-%04x-%04x%04x%04x',random_int(0,65535),random_int(0,65535),random_int(0,65535),(random_int(0,4095)|0x4000),(random_int(0,16383)|0x8000),random_int(0,65535),random_int(0,65535),random_int(0,65535));
         $actionId='mcare-'.bin2hex(random_bytes(16));
@@ -133,13 +133,13 @@ try {
 
         try {
             $response=mcare_ami_originate($settings,$number,$callId,$actionId);
-            $db->prepare("UPDATE mcare_outbound_calls SET status='initiating',started_at=NOW() WHERE call_id=? AND status='pending'")->execute([$callId]);
+            $db->prepare("UPDATE mcare_outbound_calls SET status='initiating',started_at=CURRENT_TIMESTAMP WHERE call_id=? AND status='pending'")->execute([$callId]);
             if(!empty($response['Channel']))$db->prepare('UPDATE mcare_outbound_calls SET asterisk_channel=? WHERE call_id=?')->execute([$response['Channel'],$callId]);
             $db->prepare("INSERT INTO mcare_outbound_call_events(call_id,event_type,event_detail) VALUES(?,'ami_accepted','Originate accepted by Asterisk; this does not confirm answer')")->execute([$callId]);
             if(function_exists('audit_log'))audit_log($db,$userId,'OUTBOUND_CALL_REQUEST','mcare_outbound_calls',$callId,null,['purpose'=>$purpose]);
             outbound_json(['ok'=>true,'call_id'=>$callId,'status'=>'initiating','message'=>'Asterisk accepted the originate request. Mobile ringing and answer status will appear when Asterisk events arrive.']);
         } catch(Throwable $e) {
-            $db->prepare("UPDATE mcare_outbound_calls SET status='failed',ended_at=NOW(),failure_reason='Asterisk originate failed' WHERE call_id=?")->execute([$callId]);
+            $db->prepare("UPDATE mcare_outbound_calls SET status='failed',ended_at=CURRENT_TIMESTAMP,failure_reason='Asterisk originate failed' WHERE call_id=?")->execute([$callId]);
             $db->prepare("INSERT INTO mcare_outbound_call_events(call_id,event_type,event_detail) VALUES(?,'originate_failed','Asterisk originate failed')")->execute([$callId]);
             error_log('M-CARE outbound AMI error: '.$e->getMessage());
             outbound_json(['ok'=>false,'call_id'=>$callId,'error'=>'Asterisk did not accept the call request. Check the local Asterisk integration status.'],502);
@@ -156,9 +156,9 @@ try {
         $callId=(int)($_POST['call_id']??0);
         $db->beginTransaction();$q=$db->prepare('SELECT call_id,mother_id,status,asterisk_channel FROM mcare_outbound_calls WHERE call_id=? FOR UPDATE');$q->execute([$callId]);$call=$q->fetch(PDO::FETCH_ASSOC);
         if(!$call||!outbound_can_access($db,(int)$call['mother_id'],$role,$userId,$facilityId)){$db->rollBack();outbound_json(['ok'=>false,'error'=>'Call not found.'],404);}
-        if($call['status']==='queued'){$db->prepare("UPDATE mcare_outbound_calls SET status='cancelled',ended_at=NOW() WHERE call_id=? AND status='queued'")->execute([$callId]);$db->prepare("INSERT INTO mcare_outbound_call_events(call_id,event_type,event_detail) VALUES(?,'cancelled','Scheduled call cancelled by authorized staff')")->execute([$callId]);$db->commit();outbound_json(['ok'=>true,'message'=>'Scheduled call cancelled.']);}
+        if($call['status']==='queued'){$db->prepare("UPDATE mcare_outbound_calls SET status='cancelled',ended_at=CURRENT_TIMESTAMP WHERE call_id=? AND status='queued'")->execute([$callId]);$db->prepare("INSERT INTO mcare_outbound_call_events(call_id,event_type,event_detail) VALUES(?,'cancelled','Scheduled call cancelled by authorized staff')")->execute([$callId]);$db->commit();outbound_json(['ok'=>true,'message'=>'Scheduled call cancelled.']);}
         if(!in_array($call['status'],['initiating','ringing','answered','in_progress'],true)){$db->rollBack();outbound_json(['ok'=>false,'error'=>'This call is no longer active.'],409);}
-        $db->prepare("UPDATE mcare_outbound_calls SET status='cancelled',ended_at=NOW(),failure_reason='Cancellation requested' WHERE call_id=?")->execute([$callId]);$db->prepare("INSERT INTO mcare_outbound_call_events(call_id,event_type,event_detail) VALUES(?,'cancelled','Call cancellation requested by authorized staff')")->execute([$callId]);$db->commit();
+        $db->prepare("UPDATE mcare_outbound_calls SET status='cancelled',ended_at=CURRENT_TIMESTAMP,failure_reason='Cancellation requested' WHERE call_id=?")->execute([$callId]);$db->prepare("INSERT INTO mcare_outbound_call_events(call_id,event_type,event_detail) VALUES(?,'cancelled','Call cancellation requested by authorized staff')")->execute([$callId]);$db->commit();
         try{if(!empty($call['asterisk_channel']))mcare_ami_hangup(mcare_ami_settings(),(string)$call['asterisk_channel'],'mcare-hang-'.bin2hex(random_bytes(12)));outbound_json(['ok'=>true,'message'=>'Cancellation recorded. Asterisk will end the channel; the event listener will catch any channel still starting.']);}
         catch(Throwable $e){error_log('M-CARE outbound cancel error: '.$e->getMessage());outbound_json(['ok'=>false,'error'=>'Cancellation was recorded, but Asterisk did not accept the hangup. Hang up the active channel from Asterisk.'],502);}
     }
@@ -167,7 +167,7 @@ try {
         if(!in_array($status,['contacted','cancelled'],true))outbound_json(['ok'=>false,'error'=>'Choose a valid callback status.'],422);
         $q=$db->prepare('SELECT b.callback_id,b.mother_id FROM mcare_call_back_requests b WHERE b.callback_id=?');$q->execute([$callbackId]);$callback=$q->fetch(PDO::FETCH_ASSOC);
         if(!$callback||!outbound_can_access($db,(int)$callback['mother_id'],$role,$userId,$facilityId))outbound_json(['ok'=>false,'error'=>'Callback request not found.'],404);
-        $db->prepare("UPDATE mcare_call_back_requests SET status=?,resolved_at=NOW(),handled_by=? WHERE callback_id=? AND status='pending'")->execute([$status,$userId,$callbackId]);
+        $db->prepare("UPDATE mcare_call_back_requests SET status=?,resolved_at=CURRENT_TIMESTAMP,handled_by=? WHERE callback_id=? AND status='pending'")->execute([$status,$userId,$callbackId]);
         if(function_exists('audit_log'))audit_log($db,$userId,'OUTBOUND_CALLBACK_RESOLVE','mcare_call_back_requests',$callbackId,null,['status'=>$status]);
         outbound_json(['ok'=>true,'message'=>'Callback request updated.']);
     }
@@ -176,7 +176,7 @@ try {
         if(!in_array($status,['contacted','cancelled'],true))outbound_json(['ok'=>false,'error'=>'Choose a valid callback status.'],422);
         $q=$db->prepare('SELECT b.callback_id,b.mother_id FROM mcare_call_back_requests b WHERE b.callback_id=?');$q->execute([$callbackId]);$callback=$q->fetch(PDO::FETCH_ASSOC);
         if(!$callback||!outbound_can_access($db,(int)$callback['mother_id'],$role,$userId,$facilityId))outbound_json(['ok'=>false,'error'=>'Callback request not found.'],404);
-        $db->prepare("UPDATE mcare_call_back_requests SET status=?,resolved_at=NOW(),handled_by=? WHERE callback_id=? AND status='pending'")->execute([$status,$userId,$callbackId]);
+        $db->prepare("UPDATE mcare_call_back_requests SET status=?,resolved_at=CURRENT_TIMESTAMP,handled_by=? WHERE callback_id=? AND status='pending'")->execute([$status,$userId,$callbackId]);
         if(function_exists('audit_log'))audit_log($db,$userId,'OUTBOUND_CALLBACK_RESOLVE','mcare_call_back_requests',$callbackId,null,['status'=>$status]);
         outbound_json(['ok'=>true,'message'=>'Callback request updated.']);
     }

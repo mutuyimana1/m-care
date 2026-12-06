@@ -15,10 +15,12 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlparse
 
 try:
     import joblib
     import pymysql
+    from pymysql.cursors import DictCursor
     from sklearn.feature_extraction.text import TfidfVectorizer
     from sklearn.linear_model import LogisticRegression
     from sklearn.metrics import accuracy_score, classification_report, f1_score
@@ -45,43 +47,53 @@ class JobUnavailable(TrainingError):
 
 
 def required_db_config() -> dict[str, Any]:
-    """Read DB settings; host/port defaults match the local M-CARE install."""
-    required = ["MCARE_DB_USER", "MCARE_DB_PASSWORD", "MCARE_DB_NAME"]
+    """Read the shared MySQL URL or discrete M-CARE database settings."""
+    database_url = os.getenv("MCARE_DATABASE_URL")
+    if database_url:
+        url = urlparse(database_url)
+        if url.scheme not in ("mysql", "mariadb") or not url.hostname or not url.path.strip("/"):
+            raise TrainingError("MCARE_DATABASE_URL must be a MySQL or MariaDB connection URL.")
+        return {
+            "host": url.hostname,
+            "port": url.port or 3306,
+            "user": unquote(url.username or ""),
+            "password": unquote(url.password or ""),
+            "database": unquote(url.path.lstrip("/")),
+            "charset": "utf8mb4",
+            "cursorclass": DictCursor,
+            "autocommit": False,
+            "connect_timeout": 8,
+        }
+    required = ["MCARE_DB_USER", "MCARE_DB_NAME"]
     missing = [name for name in required if name not in os.environ]
     if missing:
         raise TrainingError(
             "Missing database environment variable(s): " + ", ".join(missing)
-            + ". Set them before running the worker. An empty local MariaDB "
-              "password is valid; export MCARE_DB_PASSWORD='' explicitly."
+            + ". Set them before running the worker."
         )
-    try:
-        port = int(os.getenv("MCARE_DB_PORT", "3306"))
-    except ValueError as exc:
-        raise TrainingError("MCARE_DB_PORT must be an integer.") from exc
-    if not 1 <= port <= 65535:
-        raise TrainingError("MCARE_DB_PORT must be between 1 and 65535.")
     return {
         "host": os.getenv("MCARE_DB_HOST", "127.0.0.1"),
-        "port": port,
+        "port": int(os.getenv("MCARE_DB_PORT", "3306")),
         "user": os.environ["MCARE_DB_USER"],
-        "password": os.environ["MCARE_DB_PASSWORD"],
+        "password": os.getenv("MCARE_DB_PASSWORD", ""),
         "database": os.environ["MCARE_DB_NAME"],
         "charset": "utf8mb4",
-        "cursorclass": pymysql.cursors.DictCursor,
+        "cursorclass": DictCursor,
         "autocommit": False,
         "connect_timeout": 8,
-        "read_timeout": 60,
-        "write_timeout": 60,
     }
 
 
 def connect_db(config: dict[str, Any]):
     try:
-        return pymysql.connect(**config)
+        db = pymysql.connect(**config)
+        with db.cursor() as cursor:
+            cursor.execute("SET time_zone = '+02:00'")
+        return db
     except pymysql.MySQLError as exc:
         raise TrainingError(
-            "Could not connect to the M-CARE database. Check MCARE_DB_HOST, "
-            "MCARE_DB_PORT, MCARE_DB_USER, MCARE_DB_PASSWORD and MCARE_DB_NAME. "
+            "Could not connect to the M-CARE MySQL database. Check "
+            "MCARE_DATABASE_URL or the MCARE_DB_* settings. "
             f"Database reported: {exc}"
         ) from exc
 
@@ -94,7 +106,7 @@ def log_event(cursor, job_id: int, level: str, message: str, details=None) -> No
             job_id,
             level,
             message[:2000],
-            json.dumps(details, ensure_ascii=False, allow_nan=False) if details is not None else None,
+            json.dumps(details, ensure_ascii=False) if details is not None else None,
         ),
     )
 
@@ -345,7 +357,7 @@ def persist_success(db, job: dict[str, Any], job_id: int, artifact: Path, metric
                     "mcare-bilingual-intent",
                     model_version,
                     "supervised_intent_classifier",
-                    json.dumps(summary, ensure_ascii=False, allow_nan=False),
+                    json.dumps(summary, ensure_ascii=False),
                 ),
             )
             model_id = int(cursor.lastrowid)
@@ -357,7 +369,7 @@ def persist_success(db, job: dict[str, Any], job_id: int, artifact: Path, metric
                     job["dataset_id"],
                     job_id,
                     "validation-and-held-out-test",
-                    json.dumps(metrics, ensure_ascii=False, allow_nan=False),
+                    json.dumps(metrics, ensure_ascii=False),
                 ),
             )
             cursor.execute(
@@ -365,7 +377,7 @@ def persist_success(db, job: dict[str, Any], job_id: int, artifact: Path, metric
                 "WHERE job_id=%s AND status='running'",
                 (
                     model_id,
-                    json.dumps(summary, ensure_ascii=False, allow_nan=False),
+                    json.dumps(summary, ensure_ascii=False),
                     str(artifact),
                     job_id,
                 ),

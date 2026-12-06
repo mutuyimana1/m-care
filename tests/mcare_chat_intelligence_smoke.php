@@ -73,6 +73,8 @@ $firstGreeting=mcare_chat_select_reply('Mwaramutse neza','rw',mcare_chat_initial
 $repeatGreetingState=$firstGreeting['state'];$repeatGreetingState['last_reply_intent']=$firstGreeting['intent'];
 $repeatGreeting=mcare_chat_select_reply('Mwaramutse neza','rw',$repeatGreetingState);
 check(str_contains($repeatGreeting['reply'],'nanone'),'Repeated greeting gets a non-identical contextual response',$failures);
+check(mcare_chat_detect_intents('hey')===['greeting'],'Simple English greeting can use the fast reply path',$failures);
+check(mcare_chat_detect_intents('Hey, I am bleeding')!==['greeting'],'Greeting with a health concern is not reduced to a greeting',$failures);
 
 $negative=mcare_chat_extract_structured('I do not have blurred vision.','en',$patient);
 check(in_array('vision_changes',$negative['negated_symptoms'],true)&&!in_array('vision_changes',$negative['symptoms'],true),'Negative symptom is recorded as denied',$failures);

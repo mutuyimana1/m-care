@@ -18,7 +18,7 @@ if($role===5){
     $language='en';
 }else{http_response_code(403);exit('You are not authorized to access this page.');}
 $t=fn($label)=>mcare_mother_t($label,$language);$e=fn($value)=>htmlspecialchars((string)$value,ENT_QUOTES,'UTF-8');
-$pregnancyQ=$db->prepare("SELECT pregnancy_id,lmp,edd,ultrasound_edd,pregnancy_status,CASE WHEN lmp IS NOT NULL THEN DATEDIFF(CURDATE(),lmp) WHEN ultrasound_edd IS NOT NULL THEN 280-DATEDIFF(ultrasound_edd,CURDATE()) ELSE NULL END AS gestation_days FROM tbl_pregnancies WHERE mother_id=? AND pregnancy_status='active' ORDER BY created_at DESC LIMIT 1");
+$pregnancyQ=$db->prepare("SELECT pregnancy_id,lmp,edd,ultrasound_edd,pregnancy_status,CASE WHEN lmp IS NOT NULL THEN DATEDIFF(CURRENT_DATE,lmp) WHEN ultrasound_edd IS NOT NULL THEN 280-DATEDIFF(ultrasound_edd,CURRENT_DATE) ELSE NULL END AS gestation_days FROM tbl_pregnancies WHERE mother_id=? AND pregnancy_status='active' ORDER BY created_at DESC LIMIT 1");
 $pregnancyQ->execute([$motherId]);$pregnancy=$pregnancyQ->fetch(PDO::FETCH_ASSOC)?:null;
 $view=in_array($_GET['view']??'week',['day','week','month'],true)?$_GET['view']:'week';
 if($pregnancy&&$pregnancy['gestation_days']!==null){$days=max(0,min(280,(int)$pregnancy['gestation_days']));$weeks=intdiv($days,7);$trimester=$weeks<13?1:($weeks<28?2:3);$month=max(1,min(10,(int)ceil(max(1,$days)/30.44)));}else{$days=null;$weeks=null;$trimester=null;$month=null;}

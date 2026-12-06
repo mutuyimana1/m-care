@@ -48,7 +48,7 @@ Pregnancy dating can use LMP or ultrasound EDD and show an estimate/source/confi
 3. Implement and security-review a native mother-facing application and required basic-phone channels.
 4. Add an API and evaluate integration needs with the intended health information system.
 5. Configure production secrets, HTTPS, backups, monitoring, retention/access policies, and recovery procedures.
-6. Apply required migrations to an existing database (or import the current `care_db.sql` into a new database), then validate workflows against that database using synthetic records.
+6. Apply required migrations to an existing database (or import `mysql_schema.sql` into a fresh MySQL/MariaDB database), then validate workflows against that database using synthetic records.
 
 Do not use real patient data until these deployment and clinical governance steps have been completed and validated for the intended setting.
 

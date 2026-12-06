@@ -5,7 +5,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'&&($_POST['action']??'')==='checkin'){
     try{
         $q=$db->prepare("SELECT pregnancy_id FROM tbl_pregnancies WHERE mother_id=? AND pregnancy_status='active' ORDER BY created_at DESC LIMIT 1");$q->execute([$motherId]);$pregnancyId=$q->fetchColumn()?:null;
         $meals=max(0,min(10,(int)($_POST['meals']??0)));
-        $db->prepare('INSERT INTO tbl_nutrition_checkins(mother_id,pregnancy_id,checkin_date,meals_per_day,has_eaten,fruit_vegetable,nausea_or_difficulty,food_access_difficulty,notes,recorded_by) VALUES(?,?,?,?,?,?,?,?,?,?)')->execute([$motherId,$pregnancyId,date('Y-m-d'),$meals,isset($_POST['eaten']),isset($_POST['produce']),isset($_POST['difficulty']),isset($_POST['food_access']),trim($_POST['nutrition_notes']??''),(int)$_SESSION['u_id']]);
+        $db->prepare('INSERT INTO tbl_nutrition_checkins(mother_id,pregnancy_id,checkin_date,meals_per_day,has_eaten,fruit_vegetable,nausea_or_difficulty,food_access_difficulty,notes,recorded_by) VALUES(?,?,?,?,?,?,?,?,?,?)')->execute([$motherId,$pregnancyId,date('Y-m-d'),$meals,(int)isset($_POST['eaten']),(int)isset($_POST['produce']),(int)isset($_POST['difficulty']),(int)isset($_POST['food_access']),trim($_POST['nutrition_notes']??''),(int)$_SESSION['u_id']]);
         $notice=$language==='rw'?'Amakuru ku mirire yabitswe.':'Your nutrition check-in was saved.';
     }catch(Throwable $ex){$error=$t('We could not save that request. Please try again or contact your care team.');}
 }

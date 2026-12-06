@@ -1,0 +1,12 @@
+# Load from a private Apache server/vhost configuration, never from .htaccess.
+# Keep these values out of the repository after replacing the template.
+SetEnv VONAGE_APPLICATION_ID REPLACE_WITH_APPLICATION_ID
+SetEnv VONAGE_API_KEY REPLACE_WITH_API_KEY
+SetEnv VONAGE_PRIVATE_KEY_PATH /etc/mcare/vonage_private.key
+SetEnv VONAGE_SIGNATURE_SECRET REPLACE_WITH_WEBHOOK_SIGNATURE_SECRET
+SetEnv VONAGE_CALLER_ID REPLACE_WITH_VONAGE_AUTHORIZED_CALLER_ID
+# Include /care when the app is deployed in a subdirectory. Must be public HTTPS.
+SetEnv MCARE_PUBLIC_BASE_URL https://REPLACE_WITH_PUBLIC_HOST/care
+SetEnv MCARE_VONAGE_MAX_CONCURRENT 2
+SetEnv MCARE_CALLING_HOUR_START 8
+SetEnv MCARE_CALLING_HOUR_END 18

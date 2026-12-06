@@ -1,0 +1,148 @@
+{
+  "source": "World Health Organization",
+  "title": "WHO recommendations on antenatal care for a positive pregnancy experience",
+  "year": 2016,
+  "license": "CC-BY-NC-SA-3.0-IGO",
+  "license_url": "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/",
+  "attribution": "World Health Organization. WHO recommendations on antenatal care for a positive pregnancy experience. Geneva: WHO; 2016. Licence: CC BY-NC-SA 3.0 IGO.",
+  "url": "https://www.who.int/publications/i/item/9789241549912",
+  "review_status": "bundled_reference",
+  "clinical_review_required": true,
+  "records": [
+    {
+      "id": "who_anc_001",
+      "category": "anc_visits",
+      "topic": "Number of ANC contacts",
+      "recommendation": "A minimum of eight antenatal care contacts is recommended for a positive pregnancy experience.",
+      "remarks": "This replaces the previous four-visit focused ANC model. More contacts allow for more opportunities to provide interventions and detect complications.",
+      "language": "en",
+      "stage": "all"
+    },
+    {
+      "id": "who_anc_002",
+      "category": "nutrition",
+      "topic": "Iron and folic acid supplementation",
+      "recommendation": "Daily oral iron and folic acid supplementation with 30 mg to 60 mg of elemental iron and 400 ug of folic acid is recommended for pregnant women to prevent maternal anaemia, puerperal sepsis, low birth weight, and preterm birth.",
+      "remarks": "Where anaemia in pregnant women is a severe public health problem (prevalence of 40% or higher), 60 mg of elemental iron is the preferred dose.",
+      "language": "en",
+      "stage": "all"
+    },
+    {
+      "id": "who_anc_003",
+      "category": "nutrition",
+      "topic": "Calcium supplementation",
+      "recommendation": "Calcium supplementation (1.5 g to 2 g oral elemental calcium per day) is recommended for pregnant women in populations with low dietary calcium intake, to reduce the risk of pre-eclampsia.",
+      "remarks": "Calcium supplementation is particularly important in populations where dietary calcium intake is low.",
+      "language": "en",
+      "stage": "all"
+    },
+    {
+      "id": "who_anc_004",
+      "category": "danger_signs",
+      "topic": "Danger signs requiring immediate care",
+      "recommendation": "Pregnant women should seek immediate care for: vaginal bleeding, convulsions, severe headache, blurred vision, difficulty breathing, fever, severe abdominal pain, or reduced or absent fetal movement.",
+      "remarks": "These are warning signs of potentially life-threatening conditions including pre-eclampsia, eclampsia, placenta praevia, and fetal distress.",
+      "language": "en",
+      "stage": "all"
+    },
+    {
+      "id": "who_anc_005",
+      "category": "blood_pressure",
+      "topic": "Blood pressure measurement",
+      "recommendation": "Blood pressure measurement is recommended at every ANC contact to identify hypertensive disorders of pregnancy.",
+      "remarks": "Hypertension in pregnancy is defined as systolic blood pressure 140 mmHg or diastolic blood pressure 90 mmHg or higher. Pre-eclampsia is hypertension with proteinuria after 20 weeks of gestation.",
+      "language": "en",
+      "stage": "all"
+    },
+    {
+      "id": "who_anc_006",
+      "category": "nutrition",
+      "topic": "Dietary counselling",
+      "recommendation": "Dietary counselling to increase daily energy and protein intake is recommended for pregnant women who are undernourished, to reduce the risk of low-birth-weight neonates.",
+      "remarks": "Balanced energy and protein supplementation is recommended for pregnant women in populations where undernourishment is prevalent.",
+      "language": "en",
+      "stage": "all"
+    },
+    {
+      "id": "who_anc_007",
+      "category": "malaria",
+      "topic": "Malaria prevention in pregnancy",
+      "recommendation": "In malaria-endemic areas in Africa, intermittent preventive treatment in pregnancy with sulfadoxine-pyrimethamine is recommended for all pregnant women at each scheduled ANC visit, starting as early as possible in the second trimester.",
+      "remarks": "IPTp-SP should be given at least one month apart. Recommended in areas with moderate to high malaria transmission in Africa.",
+      "language": "en",
+      "stage": "2,3"
+    },
+    {
+      "id": "who_anc_008",
+      "category": "hiv",
+      "topic": "HIV testing in pregnancy",
+      "recommendation": "HIV testing and counselling is recommended for all pregnant women at the first ANC contact and should be offered again in the third trimester in high-prevalence settings.",
+      "remarks": "All HIV-positive pregnant women should receive antiretroviral therapy for their own health and to prevent mother-to-child transmission.",
+      "language": "en",
+      "stage": "1"
+    },
+    {
+      "id": "who_anc_009",
+      "category": "tetanus",
+      "topic": "Tetanus toxoid vaccination",
+      "recommendation": "Tetanus toxoid vaccination is recommended for all pregnant women, depending on previous tetanus vaccination exposure, to prevent neonatal mortality from tetanus.",
+      "remarks": "The number of doses depends on prior vaccination history. Women with no prior vaccination should receive at least two doses during pregnancy.",
+      "language": "en",
+      "stage": "all"
+    },
+    {
+      "id": "who_anc_010",
+      "category": "weight",
+      "topic": "Weight and BMI monitoring",
+      "recommendation": "Maternal weight and height should be measured at the first ANC contact, and BMI calculated. Weight should be monitored at subsequent contacts.",
+      "remarks": "Underweight (BMI less than 18.5) and overweight or obesity (BMI 25 or higher) are associated with adverse pregnancy outcomes.",
+      "language": "en",
+      "stage": "all"
+    },
+    {
+      "id": "who_anc_011",
+      "category": "fetal_movement",
+      "topic": "Fetal movement monitoring",
+      "recommendation": "Pregnant women should be informed about the importance of monitoring fetal movements and should seek care immediately if they notice a reduction or absence of fetal movements.",
+      "remarks": "Reduced fetal movement may indicate fetal compromise and requires prompt clinical assessment.",
+      "language": "en",
+      "stage": "3"
+    },
+    {
+      "id": "who_anc_012",
+      "category": "birth_plan",
+      "topic": "Birth preparedness and complication readiness",
+      "recommendation": "All pregnant women should be counselled on birth preparedness and complication readiness, including identifying a skilled birth attendant, a health facility for delivery, and a plan for emergency transport.",
+      "remarks": "Birth preparedness counselling should begin early in pregnancy and be reinforced at each ANC contact.",
+      "language": "en",
+      "stage": "all"
+    },
+    {
+      "id": "who_anc_013",
+      "category": "postpartum",
+      "topic": "Postnatal care",
+      "recommendation": "All women and newborns should receive postnatal care in the first 24 hours after birth. Additional postnatal contacts should occur at 48 to 72 hours, at 7 to 14 days, and at 6 weeks after birth.",
+      "remarks": "The postnatal period is a critical time for the mother and newborn. Most maternal and newborn deaths occur in the first week after birth.",
+      "language": "en",
+      "stage": "postpartum"
+    },
+    {
+      "id": "who_anc_014",
+      "category": "breastfeeding",
+      "topic": "Breastfeeding counselling",
+      "recommendation": "Pregnant women should be counselled on the benefits of breastfeeding and supported to initiate breastfeeding within one hour of birth. Exclusive breastfeeding is recommended for the first six months of life.",
+      "remarks": "Breastfeeding provides optimal nutrition for infants and has health benefits for mothers including reduced risk of breast and ovarian cancer.",
+      "language": "en",
+      "stage": "3,postpartum"
+    },
+    {
+      "id": "who_anc_015",
+      "category": "mental_health",
+      "topic": "Mental health support in pregnancy",
+      "recommendation": "Pregnant women should be assessed for mental health conditions, including depression and anxiety, at ANC contacts. Women with identified mental health conditions should be offered support and referral.",
+      "remarks": "Perinatal mental health conditions are common and can have serious consequences for the mother and child if untreated.",
+      "language": "en",
+      "stage": "all"
+    }
+  ]
+}

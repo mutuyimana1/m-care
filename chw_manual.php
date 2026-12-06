@@ -28,8 +28,8 @@ include __DIR__ . '/inc/header.php';
     <?php endif; ?>
   </div>
 </section>
-</section>
 </div>
+</section>
 <?php include __DIR__ . '/inc/footer.php'; include __DIR__ . '/inc/scripts.php'; ?>
 <script>
 (function () {

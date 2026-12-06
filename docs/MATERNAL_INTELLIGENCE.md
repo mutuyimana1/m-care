@@ -2,13 +2,13 @@
 
 ## Responsibility boundary
 
-PHP remains authoritative for login, role and catchment access, maternal records, validated clinical rules, alert assignment, referrals, final case state, and audit. The new FastAPI service is an optional language cue extractor; its output is advisory and cannot write to MySQL or route/close cases. The portal's existing approved-content helper remains the only automated education response path. No model is trained on private chats.
+PHP remains authoritative for login, role and catchment access, maternal records, validated clinical rules, alert assignment, referrals, final case state, and audit. The new FastAPI service is an optional language cue extractor; its output is advisory and cannot write to MySQL/MariaDB or route/close cases. The portal's existing approved-content helper remains the only automated education response path. No model is trained on private chats.
 
 ```mermaid
 flowchart LR
   Woman[Mother portal / mobile client] --> PHP[PHP application and RBAC]
   Staff[CHW and clinical dashboards] --> PHP
-  PHP --> DB[(MySQL maternal record and audit)]
+  PHP --> DB[(MySQL/MariaDB maternal record and audit)]
   PHP --> Rules[Clinically approved, versioned rules]
   PHP -. optional authenticated text cues .-> NLP[FastAPI language service]
   NLP -. intent and cue candidates only .-> PHP
@@ -34,7 +34,7 @@ sequenceDiagram
   participant P as PHP application
   participant N as Optional NLP service
   participant C as CHW / clinician
-  participant D as MySQL
+  participant D as MySQL/MariaDB
   W->>P: Symptom report or question
   P->>P: Authenticate, authorize, validate input
   P->>N: Optional minimum text for cue extraction

@@ -2,43 +2,53 @@
 include("inc/connect.php");
 include("inc/auth.php");
 
-$msg = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $action = $_POST['action'] ?? '';
-    if (!in_array((int)$_SESSION['log_role'], [1,2], true)) { http_response_code(403); exit('Only an administrator or healthcare professional can confirm or update pregnancy episodes.'); }
-    if ($action === 'add') {
-        $motherCheck=$db->prepare('SELECT COUNT(*) FROM tbl_mothers WHERE mother_id=? AND is_active=1 AND (?<>2 OR facility_id=?)');
-        $motherCheck->execute([(int)($_POST['mother_id']??0),(int)$_SESSION['log_role'],(int)($_SESSION['facility_id']??0)]);
-        if(!$motherCheck->fetchColumn()){http_response_code(403);exit('Mother is outside your facility.');}
-        $source = $_POST['dating_source'] ?? 'lmp';
-        $edd = $source === 'ultrasound' ? ($_POST['ultrasound_edd'] ?: null) : ($source === 'lmp' && !empty($_POST['lmp']) ? date('Y-m-d', strtotime($_POST['lmp'] . ' +280 days')) : null);
-        $confidence = $_POST['dating_confidence'] ?? 'unknown';
-        $stmt = $db->prepare("INSERT INTO tbl_pregnancies (mother_id,lmp,edd,dating_source,dating_confidence,ultrasound_edd,gravida,parity,confirmed_by,confirmed_at) VALUES (?,?,?,?,?,?,?,?,?,NOW())");
-        $stmt->execute([$_POST['mother_id'], $_POST['lmp'] ?: null, $edd, $source, $confidence, $_POST['ultrasound_edd'] ?: null, $_POST['gravida'], $_POST['parity'], $_SESSION['u_id']]);
-        audit_log($db, $_SESSION['u_id'], 'ADD_PREGNANCY', 'tbl_pregnancies', $db->lastInsertId(), null, $_POST);
-        $msg = "Pregnancy confirmed successfully. EDD: $edd";
-    } elseif ($action === 'update_status') {
-        if(!in_array($_POST['pregnancy_status']??'', ['active','delivered','lost'], true)) { http_response_code(400); exit('Invalid pregnancy status.'); }
-        $scope=(int)$_SESSION['log_role']===2?' AND mother_id IN (SELECT mother_id FROM tbl_mothers WHERE facility_id=?)':'';
-        $params=[$_POST['pregnancy_status'],(int)$_POST['pregnancy_id']];if($scope)$params[]=(int)($_SESSION['facility_id']??0);
-        $db->prepare("UPDATE tbl_pregnancies SET pregnancy_status=? WHERE pregnancy_id=?$scope")->execute($params);
-        $msg = "Pregnancy status updated.";
+$msg = ''; $err = '';
+
+// Delete pregnancy
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delete') {
+    if ((int)$_SESSION['log_role'] !== 1) { http_response_code(403); exit('Not authorized.'); }
+    $pid = (int)$_POST['pregnancy_id'];
+    try {
+        $db->beginTransaction();
+        $db->prepare('DELETE FROM tbl_pregnancy_delivery_history WHERE pregnancy_id=?')->execute([$pid]);
+        $db->prepare('DELETE FROM tbl_anc_visits WHERE pregnancy_id=?')->execute([$pid]);
+        $db->prepare('DELETE FROM tbl_pregnancies WHERE pregnancy_id=?')->execute([$pid]);
+        audit_log($db, $_SESSION['u_id'], 'DELETE_PREGNANCY', 'tbl_pregnancies', $pid);
+        $db->commit();
+        $msg = 'Pregnancy record deleted.';
+    } catch (Throwable $ex) {
+        $db->rollBack();
+        $err = 'Could not delete — record may have linked data.';
+        error_log($ex->getMessage());
     }
 }
 
+// Update status
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'update_status') {
+    if (!in_array((int)$_SESSION['log_role'], [1,2], true)) { http_response_code(403); exit('Not authorized.'); }
+    if (!in_array($_POST['pregnancy_status'] ?? '', ['active','delivered','lost'], true)) { http_response_code(400); exit('Invalid status.'); }
+    $scope = (int)$_SESSION['log_role'] === 2 ? ' AND mother_id IN (SELECT mother_id FROM tbl_mothers WHERE facility_id=?)' : '';
+    $params = [$_POST['pregnancy_status'], (int)$_POST['pregnancy_id']];
+    if ($scope) $params[] = (int)($_SESSION['facility_id'] ?? 0);
+    $db->prepare("UPDATE tbl_pregnancies SET pregnancy_status=? WHERE pregnancy_id=?$scope")->execute($params);
+    $msg = "Pregnancy status updated.";
+}
+
 $mother_filter = isset($_GET['mother_id']) ? (int)$_GET['mother_id'] : null;
-$filters = []; if ($mother_filter) $filters[] = "p.mother_id=$mother_filter"; if ((int)$_SESSION['log_role'] === 3) $filters[] = "m.chw_id=".(int)$_SESSION['u_id']; if (in_array((int)$_SESSION['log_role'],[2,4],true)) $filters[] = "m.facility_id=".(int)($_SESSION['facility_id']??0); $where = $filters ? 'WHERE '.implode(' AND ', $filters) : '';
+$filters = [];
+if ($mother_filter) $filters[] = "p.mother_id=$mother_filter";
+if ((int)$_SESSION['log_role'] === 3) $filters[] = "m.chw_id=" . (int)$_SESSION['u_id'];
+if (in_array((int)$_SESSION['log_role'], [2,4], true)) $filters[] = "m.facility_id=" . (int)($_SESSION['facility_id'] ?? 0);
+$where = $filters ? 'WHERE ' . implode(' AND ', $filters) : '';
 
 $pregnancies = $db->query("SELECT p.*, CONCAT(m.f_name,' ',m.l_name) AS mother_name, m.phone,
     CONCAT(u.f_name,' ',u.l_name) AS confirmed_by_name,
-    DATEDIFF(COALESCE(p.edd, NOW()), NOW()) AS days_to_edd,
-    FLOOR((CASE WHEN p.lmp IS NOT NULL THEN DATEDIFF(CURDATE(),p.lmp) WHEN p.ultrasound_edd IS NOT NULL THEN 280-DATEDIFF(p.ultrasound_edd,CURDATE()) ELSE NULL END)/7) AS current_ga_weeks
+    DATEDIFF(COALESCE(p.edd, CURRENT_DATE), CURRENT_DATE) AS days_to_edd,
+    FLOOR((CASE WHEN p.lmp IS NOT NULL THEN DATEDIFF(CURRENT_DATE, p.lmp) WHEN p.ultrasound_edd IS NOT NULL THEN 280-DATEDIFF(p.ultrasound_edd, CURRENT_DATE) ELSE NULL END)/7) AS current_ga_weeks
     FROM tbl_pregnancies p
     JOIN tbl_mothers m ON p.mother_id=m.mother_id
     LEFT JOIN tbl_users u ON p.confirmed_by=u.u_id
     $where ORDER BY p.created_at DESC")->fetchAll(PDO::FETCH_ASSOC);
-
-$mothers = $db->query("SELECT mother_id, CONCAT(f_name,' ',l_name) AS name FROM tbl_mothers WHERE is_active=1".((int)$_SESSION['log_role']===3 ? ' AND chw_id='.(int)$_SESSION['u_id'] : (in_array((int)$_SESSION['log_role'],[2,4],true) ? ' AND facility_id='.(int)($_SESSION['facility_id']??0) : ''))." ORDER BY f_name")->fetchAll(PDO::FETCH_ASSOC);
 
 $page_title = 'Pregnancies';
 $breadcrumb = [['Home','home'],['Pregnancies','']];
@@ -50,120 +60,139 @@ include("inc/header.php");
 <section role="main" class="content-body">
 <?php include("inc/inner-header.php"); ?>
 
-<?php if ($msg): ?><div class="alert alert-success"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
+<?php $msg = $msg ?: (isset($_GET['msg']) ? htmlspecialchars($_GET['msg']) : ''); ?>
+<?php if ($msg): ?><div class="alert alert-success"><?php echo $msg; ?></div><?php endif; ?>
+<?php if ($err): ?><div class="alert alert-danger"><?php echo htmlspecialchars($err); ?></div><?php endif; ?>
 
-<section class="panel">
-    <header class="panel-heading">
-        <h2 class="panel-title"><i class="fa fa-heart" style="color:#e91e8c"></i> Pregnancies</h2>
-        <?php if(in_array((int)$_SESSION['log_role'],[1,2],true)): ?><div class="panel-actions">
-            <a href="#addPregnancyModal" data-toggle="modal" class="btn btn-sm btn-primary"><i class="fa fa-plus"></i> Confirm Pregnancy</a>
-        </div><?php endif; ?>
-    </header>
-    <div class="panel-body">
-        <table class="table table-bordered table-striped" id="pregTable">
-            <thead><tr><th>#</th><th>Mother</th><th>LMP</th><th>EDD</th><th>GA (wks)</th><th>Gravida</th><th>Parity</th><th>Status</th><th>Actions</th></tr></thead>
-            <tbody>
-            <?php foreach ($pregnancies as $i => $p): ?>
-                <tr>
-                    <td><?php echo $i+1; ?></td>
-                    <td><?php echo htmlspecialchars($p['mother_name']); ?><br><small class="text-muted"><?php echo $p['phone']; ?></small></td>
-                    <td><?php echo $p['lmp'] ? date('d M Y', strtotime($p['lmp'])) : '-'; ?></td>
-                    <td><?php echo $p['edd'] ? date('d M Y', strtotime($p['edd'])) : '-'; ?></td>
-                    <td><?php echo $p['current_ga_weeks'] !== null && $p['current_ga_weeks'] >= 0 ? $p['current_ga_weeks'] . ' wks' : '-'; ?></td>
-                    <td><?php echo $p['gravida']; ?></td>
-                    <td><?php echo $p['parity']; ?></td>
-                    <td>
-                        <?php
-                        $badges = ['active'=>'success','delivered'=>'primary','lost'=>'danger'];
-                        $badge = $badges[$p['pregnancy_status']] ?? 'default';
-                        ?>
-                        <span class="badge badge-<?php echo $badge; ?>"><?php echo ucfirst($p['pregnancy_status']); ?></span>
-                    </td>
-                    <td>
-                        <a href="anc_visits?pregnancy_id=<?php echo $p['pregnancy_id']; ?>" class="btn btn-xs btn-info"><i class="fa fa-stethoscope"></i> ANC</a>
-                        <?php if(in_array((int)$_SESSION['log_role'],[1,2],true)): ?><button class="btn btn-xs btn-warning btn-update-status" data-id="<?php echo $p['pregnancy_id']; ?>" data-status="<?php echo $p['pregnancy_status']; ?>"><i class="fa fa-edit"></i></button><?php endif; ?>
-                    </td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
-    </div>
-</section>
-
-<?php if(in_array((int)$_SESSION['log_role'],[1,2],true)): ?><!-- Add Pregnancy Modal -->
-<div class="modal fade" id="addPregnancyModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <div class="modal-header" style="background:#e91e8c;color:#fff;">
-                <button type="button" class="close" data-dismiss="modal" style="color:#fff">&times;</button>
-                <h4 class="modal-title"><i class="fa fa-heart"></i> Confirm Pregnancy</h4>
+<div class="row">
+    <div class="col-lg-12">
+        <section class="panel">
+            <header class="panel-heading">
+                <?php if (in_array((int)$_SESSION['log_role'], [1,2], true)): ?>
+                <div class="panel-actions">
+                    <a href="pregnancy_confirm<?php echo $mother_filter ? '?mother_id='.$mother_filter : ''; ?>" class="btn btn-sm btn-primary"><i class="fa fa-plus"></i> Confirm Pregnancy</a>
+                </div>
+                <?php endif; ?>
+                <h2 class="panel-title"><i class="fa fa-heart"></i> Pregnancies</h2>
+            </header>
+            <div class="panel-body">
+                <table class="table table-bordered table-striped mb-none" id="datatable-default">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Mother</th>
+                            <th>LMP</th>
+                            <th>EDD</th>
+                            <th>GA (wks)</th>
+                            <th>Trimester</th>
+                            <th>Gravida</th>
+                            <th>Parity</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <?php foreach ($pregnancies as $i => $p): ?>
+                        <tr>
+                            <td><?php echo $i + 1; ?></td>
+                            <td><?php echo htmlspecialchars($p['mother_name']); ?><br><small class="text-muted"><?php echo $p['phone']; ?></small></td>
+                            <td><?php echo $p['lmp'] ? date('d M Y', strtotime($p['lmp'])) : '-'; ?></td>
+                            <td><?php echo $p['edd'] ? date('d M Y', strtotime($p['edd'])) : '-'; ?></td>
+                            <td><?php echo $p['current_ga_weeks'] !== null && $p['current_ga_weeks'] >= 0 ? ($p['current_ga_weeks'] == 0 ? '&lt; 1 wk' : $p['current_ga_weeks'] . ' wks') : '-'; ?></td>
+                            <td><?php
+                                $gaWeeks = $p['current_ga_weeks'];
+                                echo $gaWeeks === null || $gaWeeks < 0 ? '-' : ($gaWeeks < 14 ? 'First' : ($gaWeeks < 28 ? 'Second' : 'Third')) . ' trimester';
+                            ?></td>
+                            <td><?php echo $p['gravida']; ?></td>
+                            <td><?php echo $p['parity']; ?></td>
+                            <td>
+                                <?php
+                                $badges = ['active'=>'success','delivered'=>'primary','lost'=>'danger'];
+                                $badge = $badges[$p['pregnancy_status']] ?? 'default';
+                                ?>
+                                <label class="label label-<?php echo $badge; ?>"><?php echo ucfirst($p['pregnancy_status']); ?></label>
+                            </td>
+                            <td>
+                                <a href="anc_visits?pregnancy_id=<?php echo $p['pregnancy_id']; ?>" class="btn btn-xs btn-info"><i class="fa fa-stethoscope"></i> ANC</a>
+                                <?php if (in_array((int)$_SESSION['log_role'], [1,2], true)): ?>
+                                <button class="btn btn-xs btn-warning btn-update-status" data-id="<?php echo $p['pregnancy_id']; ?>" data-status="<?php echo $p['pregnancy_status']; ?>"><i class="fa fa-edit"></i></button>
+                                <?php endif; ?>
+                                <?php if ((int)$_SESSION['log_role'] === 1): ?>
+                                <button class="btn btn-xs btn-danger btn-delete-preg" data-id="<?php echo $p['pregnancy_id']; ?>" data-name="<?php echo htmlspecialchars($p['mother_name']); ?>"><i class="fa fa-trash"></i></button>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
             </div>
+        </section>
+    </div>
+</div>
+
+<?php if ((int)$_SESSION['log_role'] === 1): ?>
+<div class="modal fade" id="deletePregnancyModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header"><button type="button" class="close" data-dismiss="modal">&times;</button><h4 class="modal-title text-danger"><i class="fa fa-trash"></i> <?=$t('Delete Pregnancy')?></h4></div>
             <form method="POST">
-                <input type="hidden" name="action" value="add">
+                <input type="hidden" name="_csrf" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                <input type="hidden" name="action" value="delete">
+                <input type="hidden" name="pregnancy_id" id="delete_preg_id">
                 <div class="modal-body">
-                    <div class="form-group"><label>Mother *</label>
-                        <select name="mother_id" class="form-control select2" required>
-                            <option value="">-- Select Mother --</option>
-                            <?php foreach ($mothers as $m): ?>
-                                <option value="<?php echo $m['mother_id']; ?>" <?php echo ($mother_filter == $m['mother_id']) ? 'selected' : ''; ?>><?php echo htmlspecialchars($m['name']); ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="form-group"><label>Dating source</label><select name="dating_source" class="form-control"><option value="lmp">LMP</option><option value="ultrasound">Ultrasound</option><option value="clinical">Clinical assessment</option><option value="unknown">Unknown / needs clinician dating</option></select></div>
-                    <div class="row"><div class="col-md-6"><div class="form-group"><label>LMP (if known)</label><input type="date" name="lmp" class="form-control"></div></div><div class="col-md-6"><div class="form-group"><label>Ultrasound EDD (if available)</label><input type="date" name="ultrasound_edd" class="form-control"></div></div></div>
-                    <div class="form-group"><label>Dating confidence</label><select name="dating_confidence" class="form-control"><option value="unknown">Needs review</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select><small class="text-muted">Dating method and confidence require confirmation by an authorized health professional. EDD from LMP uses the standard 280-day estimate.</small></div>
-                    <div class="row">
-                        <div class="col-md-6"><div class="form-group"><label>Gravida</label><input type="number" name="gravida" class="form-control" value="1" min="1"></div></div>
-                        <div class="col-md-6"><div class="form-group"><label>Parity</label><input type="number" name="parity" class="form-control" value="0" min="0"></div></div>
-                    </div>
+                    <p><?=$t('Permanently delete the pregnancy record for')?> <strong id="delete_preg_name"></strong>?</p>
+                    <p class="text-danger"><small><?=$t('This also removes linked ANC visits and delivery history. This cannot be undone.')?></small></p>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> Confirm</button>
+                    <button type="button" class="btn btn-default" data-dismiss="modal"><?=$t('Cancel')?></button>
+                    <button type="submit" class="btn btn-danger"><?=$t('Delete')?></button>
                 </div>
             </form>
         </div>
     </div>
 </div>
 <?php endif; ?>
-
-<?php if(in_array((int)$_SESSION['log_role'],[1,2],true)): ?><!-- Update Status Modal -->
+<?php if (in_array((int)$_SESSION['log_role'], [1,2], true)): ?>
 <div class="modal fade" id="updateStatusModal" tabindex="-1">
     <div class="modal-dialog modal-sm">
         <div class="modal-content">
-            <div class="modal-header"><h4 class="modal-title">Update Pregnancy Status</h4></div>
+            <div class="modal-header"><button type="button" class="close" data-dismiss="modal">&times;</button><h4 class="modal-title"><?=$t('Update Pregnancy Status')?></h4></div>
             <form method="POST">
+                <input type="hidden" name="_csrf" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="action" value="update_status">
                 <input type="hidden" name="pregnancy_id" id="status_preg_id">
                 <div class="modal-body">
-                    <div class="form-group"><label>Status</label>
+                    <div class="form-group"><label><?=$t('Status')?></label>
                         <select name="pregnancy_status" id="status_select" class="form-control">
-                            <option value="active">Active</option>
-                            <option value="delivered">Delivered</option>
-                            <option value="lost">Lost</option>
+                            <option value="active"><?=$te('active')?></option>
+                            <option value="delivered"><?=$te('delivered')?></option>
+                            <option value="lost"><?=$te('lost')?></option>
                         </select>
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-warning">Update</button>
+                    <button type="button" class="btn btn-default" data-dismiss="modal"><?=$t('Cancel')?></button>
+                    <button type="submit" class="btn btn-warning"><?=$t('Update')?></button>
                 </div>
             </form>
         </div>
     </div>
 </div>
+<?php endif; ?>
 
 </section>
 </div>
-<?php endif; ?>
-</section>
 <?php include("inc/footer.php"); ?>
 <?php include("inc/scripts.php"); ?>
 <script>
-$('#pregTable').DataTable();
 $('.btn-update-status').on('click', function() {
     $('#status_preg_id').val($(this).data('id'));
     $('#status_select').val($(this).data('status'));
     $('#updateStatusModal').modal('show');
+});
+$('.btn-delete-preg').on('click', function() {
+    $('#delete_preg_id').val($(this).data('id'));
+    $('#delete_preg_name').text($(this).data('name'));
+    $('#deletePregnancyModal').modal('show');
 });
 </script>

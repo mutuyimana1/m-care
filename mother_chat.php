@@ -8,7 +8,7 @@ $account=$db->prepare('SELECT u.mother_id,m.chw_id,m.facility_id FROM tbl_users 
 $account->execute([(int)$_SESSION['u_id']]);$mother=$account->fetch(PDO::FETCH_ASSOC);
 if(!$mother){http_response_code(403);echo json_encode(['error'=>'No active maternal profile is linked.']);exit;}
 $motherId=(int)$mother['mother_id'];$userId=(int)$_SESSION['u_id'];$partner=(int)($_POST['partner_id']??$_GET['partner_id']??0);
-$authorized=$db->prepare('SELECT u.u_id,CONCAT(u.f_name," ",u.l_name) display_name FROM tbl_users u WHERE u.u_id=? AND u.is_active=1 AND ((u.u_id=? AND u.log_role=3) OR (u.facility_id=? AND u.log_role IN (2,4)) OR (u.log_role=1 AND EXISTS (SELECT 1 FROM tbl_messages x WHERE x.mother_id=? AND ((x.sender_id=u.u_id AND x.receiver_id=?) OR (x.sender_id=? AND x.receiver_id=u.u_id)))))');
+$authorized=$db->prepare("SELECT u.u_id,CONCAT(u.f_name,' ',u.l_name) display_name FROM tbl_users u WHERE u.u_id=? AND u.is_active=1 AND ((u.u_id=? AND u.log_role=3) OR (u.facility_id=? AND u.log_role IN (2,4)) OR (u.log_role=1 AND EXISTS (SELECT 1 FROM tbl_messages x WHERE x.mother_id=? AND ((x.sender_id=u.u_id AND x.receiver_id=?) OR (x.sender_id=? AND x.receiver_id=u.u_id)))))");
 $authorized->execute([$partner,(int)($mother['chw_id']??0),(int)($mother['facility_id']??0),$motherId,$userId,$userId]);$contact=$authorized->fetch(PDO::FETCH_ASSOC);
 if(!$contact){http_response_code(403);echo json_encode(['error'=>'This care-team member is not assigned to your profile.']);exit;}
 if($_SERVER['REQUEST_METHOD']==='POST'){

@@ -6,7 +6,7 @@ This module is limited to local development and demonstration. Web simulator cal
 
 The existing application is PHP/PDO and MySQL/MariaDB with role checks in `inc/auth.php`; published pregnancy/nutrition content is stored in `tbl_education_content` and `tbl_nutrition_content`; `tbl_reminders` exists but has no authenticated appointment/medication API. The Python FastAPI service offers advisory intent cues. The existing local Kinyarwanda ASR service transcribes WAV/FLAC and requires human review. M-CARE currently has no dedicated appointment table or medication schedule. The IVR fixtures therefore use separate synthetic-only data rather than exposing real patient phone records.
 
-Environment inspected for this implementation: PHP 8.4.24, Python 3.13.15, MariaDB client 11.8.9, PHP PDO MySQL/cURL/fileinfo enabled, and `ffmpeg` available. The database server was not running during implementation. Asterisk and local SIP clients were not installed. No system text-to-speech engine was found. Kinyarwanda voice generation is not claimed; keypad mode is the fallback. Uploaded WAV prompt files can be played by Asterisk. Browser previews use the browser's installed speech voices only; the interface reports when a Kinyarwanda voice is unavailable.
+Environment inspected for this implementation: PHP 8.4.24, Python 3.13.15, MariaDB client 11.8.9, PHP PDO MySQL (`pdo_mysql`)/cURL/fileinfo enabled, and `ffmpeg` available. The database server was not running during implementation. Asterisk and local SIP clients were not installed. No system text-to-speech engine was found. Kinyarwanda voice generation is not claimed; keypad mode is the fallback. Uploaded WAV prompt files can be played by Asterisk. Browser previews use the browser's installed speech voices only; the interface reports when a Kinyarwanda voice is unavailable.
 
 ## Integration design
 
@@ -22,16 +22,13 @@ Environment inspected for this implementation: PHP 8.4.24, Python 3.13.15, Maria
 
 Back up the development database first, then apply the additive migration:
 
-```sh
-cd /opt/lampp/htdocs/care
-mysql -u root care_db < migrations/010_ivr_development.sql
-```
+For a fresh installation, import `mysql_schema.sql`; it includes the IVR tables and synthetic fixtures. For an existing installation, back up the database and apply only the required MySQL/MariaDB migrations that have not already been applied.
 
-If your local MySQL credentials differ, use your existing database account and settings from `inc/connect.php`. Optional `MCARE_DB_HOST`, `MCARE_DB_PORT`, `MCARE_DB_USER`, `MCARE_DB_PASSWORD`, and `MCARE_DB_DATABASE` environment overrides support isolated test instances; unset overrides preserve the app's existing local defaults. This migration does not alter existing maternal tables. It creates IVR-only tables and synthetic fixtures. Do not load real caller numbers into IVR test data.
+Configure `MCARE_DATABASE_URL` with a private MySQL/MariaDB connection URL, or set `MCARE_DB_HOST`, `MCARE_DB_PORT`, `MCARE_DB_NAME`, `MCARE_DB_USER`, and `MCARE_DB_PASSWORD`. Ensure PHP has `pdo_mysql` enabled. The application sets its session timezone to Africa/Kigali. The included IVR fixtures are synthetic only; do not load real caller numbers into IVR test data.
 
 ## Web simulator
 
-1. Start the existing XAMPP Apache and MySQL services and sign in as an administrator (role 1) or supervisor (role 4).
+1. Start Apache and configure the MySQL/MariaDB database connection, then sign in as an administrator (role 1) or supervisor (role 4).
 2. Open **IVR development lab** in the left navigation.
 3. Start callers using a listed synthetic fixture and a `TEST-` caller ID. Each new call creates an independent session card. Start ten callers to exercise the configured initial capacity.
 4. Choose language and keypad actions independently on each card. Calls can retrieve only published pregnancy/nutrition material, view synthetic fixture appointments/reminders, record a test emergency escalation, enter the simulated queue, and terminate.
@@ -58,7 +55,7 @@ Setup outline:
 2. Create a private local config directory. Copy `asterisk/pjsip.conf.example`, `asterisk/pjsip_users.conf.example`, `asterisk/extensions.conf.example`, and `asterisk/rtp.conf.example` there. Rename the users file to `pjsip_users.conf`, uncomment its include line in `pjsip.conf`, and replace every `CHANGE-THIS-LOCAL-*` password with a unique random test password.
 3. Add the example IVR context to the local `extensions.conf`. Set the endpoint context to `mcare-ivr-test`; extension `700` is the only defined destination. No dial-out extension exists.
 4. Copy `asterisk/asterisk.conf.example` and `asterisk/modules.conf.example` into the private config directory. Review their paths and point `astetcdir` there, `astagidir` to this project's `asterisk/agi`, and `astmoddir` to the module directory installed by your package (find it with `dpkg -L asterisk | grep '/modules/res_pjsip.so'`). Keep Asterisk runtime, spool, and logs under a separate development directory. Use an account that can read the PHP project and connect to its development database. If using `MCARE_DB_*` environment overrides, export the same values for the Asterisk process; Apache `.htaccess` variables are not inherited by the PBX.
-5. Make the local AGI script executable (`chmod 750 /opt/lampp/htdocs/care/asterisk/agi/mcare_ivr.php`). Ensure its PHP CLI configuration has PDO MySQL and reads the same development database settings as the web app.
+5. Make the local AGI script executable (`chmod 750 /opt/lampp/htdocs/care/asterisk/agi/mcare_ivr.php`). Ensure its PHP CLI configuration has PDO MySQL (`pdo_mysql`) and reads the same development database settings as the web app.
 6. Launch Asterisk with the custom config path. Confirm `pjsip show endpoints` lists only test endpoints and `dialplan show mcare-ivr-test` has only extension 700.
 7. Configure one local SIP softphone per account (`6001`–`6010`) on the same host, server `127.0.0.1`, port `5060`, UDP. Dial `700` from each client. Prompts require WAV recordings uploaded through the dashboard; without them the AGI falls back to a beep and DTMF collection. Asterisk can play WAV assets, while browser playback also supports the uploaded audio formats shown in the UI.
 8. Verify real channel concurrency separately from browser simulation with `asterisk -rx 'core show channels concise'` and the `call_source='asterisk_local'` rows in IVR history. Ten browser cards prove ten simulated sessions only; they do not prove ten concurrent SIP calls.
@@ -88,4 +85,4 @@ python3 tests/ivr_api_smoke.py
 
 The suite exercises English/Kinyarwanda selection, menu navigation, invalid keys, repeat, published-content lookup, synthetic appointment data, emergency test escalation, queue answer/reject, call termination, independent sessions, capacity at ten, unauthorized requests, and missing speech/audio service behavior. It cleans up calls it starts. It requires the web server, database migration, an authenticated test session, and Python's standard library only.
 
-This environment did not have a running MariaDB server or Asterisk, so database-backed API tests and actual SIP concurrency cannot be reported as passing here. Run the web suite locally and run the separate ten-softphone SIP check above. The bundled ASR model is a large optional dependency; Kinyarwanda recognition accuracy requires local clinical/language review.
+Database-backed checks require a running MySQL/MariaDB server and PHP's PDO MySQL extension. Run the web suite locally and run the separate ten-softphone SIP check above. The bundled ASR model is a large optional dependency; Kinyarwanda recognition accuracy requires local clinical/language review.

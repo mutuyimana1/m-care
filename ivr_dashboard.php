@@ -3,7 +3,7 @@ require_once __DIR__ . '/inc/connect.php';
 require_once __DIR__ . '/inc/auth.php';
 if(!in_array((int)($_SESSION['log_role']??0),[1,4],true)){http_response_code(403);exit('Not authorized.');}
 $page_title='IVR Development Lab';$setupError='';$e=static fn($value)=>htmlspecialchars((string)$value,ENT_QUOTES,'UTF-8');
-try{$check=$db->query("SHOW TABLES LIKE 'ivr_calls'");if(!$check->fetchColumn())$setupError='Apply migrations/010_ivr_development.sql to the care_db database before using the IVR lab.';}catch(Throwable $exception){$setupError='The database is unavailable. Start the local MySQL/MariaDB service and apply the IVR migration.';}
+try{$check=$db->prepare("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?");$check->execute(['ivr_calls']);if(!$check->fetchColumn())$setupError='Apply the IVR migration (010_ivr_development.sql) to the MySQL database before using the IVR lab.';}catch(Throwable $exception){$setupError='The MySQL database is unavailable. Check the server configuration and apply the IVR migration.';}
 include 'inc/links.php';include 'inc/header.php';
 ?>
 <div class="inner-wrapper"><?php include 'inc/sidebar.php'; ?><section role="main" class="content-body"><?php include 'inc/inner-header.php'; ?>
@@ -28,7 +28,10 @@ include 'inc/links.php';include 'inc/header.php';
 <section class="panel"><header class="panel-heading"><h2 class="panel-title"><i class="fa fa-cog"></i> Development configuration</h2><button type="button" class="btn btn-default btn-xs" data-toggle="collapse" data-target="#ivr-settings">Show settings</button></header><div id="ivr-settings" class="panel-body collapse"><div class="ivr-config-block"><h3>Concurrent simulated-call capacity</h3><form id="ivr-config-form" class="form-inline"><input type="hidden" name="_csrf" value="<?=$e($_SESSION['csrf_token'])?>"><input type="hidden" name="action" value="save_config"><label for="ivr-max-calls">Maximum active test calls (1–100)</label> <input id="ivr-max-calls" class="form-control" type="number" name="max_concurrent_calls" min="1" max="100" value="10" required> <label class="checkbox-inline"><input type="checkbox" name="speech_test_enabled" value="1" checked> Enable ASR test control</label> <button class="btn btn-primary" type="submit">Save test settings</button></form></div><div class="ivr-config-block"><h3>Voice prompt text and audio</h3><p class="text-muted">Prompts are generic test content. Audio files are prompt assets only; calls are not recorded.</p><div id="ivr-prompt-settings" class="ivr-settings-list">Loading prompts…</div></div><div class="ivr-config-block"><h3>Keypad menu labels</h3><p class="text-muted">Menu action keys are fixed in code. Change the caller-facing label or disable an option.</p><div id="ivr-menu-settings" class="ivr-settings-list">Loading menu options…</div></div></div></section>
 <p class="ivr-footnote"><i class="fa fa-info-circle"></i> Actual local SIP calls require the separate Asterisk configuration and local softphones in the setup guide. The concurrency display here counts independent browser simulation sessions only.</p>
 <?php endif; ?>
-</main></section></div><?php include 'inc/footer.php';include 'inc/scripts.php'; ?>
+</section>
+</div>
+</section>
+<?php include 'inc/footer.php';include 'inc/scripts.php'; ?>
 <?php if(!$setupError): ?><script>
 (function(){
 const api='ivr_api.php', csrf=<?=json_encode($_SESSION['csrf_token'])?>, sessions=document.getElementById('ivr-call-sessions'), historyBody=document.getElementById('ivr-history');
