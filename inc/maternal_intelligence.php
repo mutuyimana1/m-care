@@ -16,7 +16,7 @@ function mcare_maternal_summary(array $pregnancy, ?array $history, ?array $lates
     if (!$latestAnc) $missing[] = 'No ANC visit is recorded for this pregnancy.';
     else {
         foreach (['bp_systolic'=>'Blood pressure','weight'=>'Weight','temperature_c'=>'Temperature','hiv_status'=>'HIV screening status','syphilis_status'=>'Syphilis screening status'] as $field=>$label) {
-            if ($latestAnc[$field] === null || $latestAnc[$field] === '') $missing[] = $label . ' is not recorded in the latest ANC visit.';
+            if (!isset($latestAnc[$field]) || $latestAnc[$field] === '') $missing[] = $label . ' is not recorded in the latest ANC visit.';
         }
     }
     if (!$history) $missing[] = 'Maternal history has not been recorded for this pregnancy.';

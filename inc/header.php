@@ -35,7 +35,7 @@ $userName = htmlspecialchars(trim(($_SESSION['firstname'] ?? '') . ' ' . ($_SESS
     <!-- App logo and responsive navigation toggle -->
     <div class="logo-container">
         <a href="home" class="logo mcare-header-logo" title="<?= htmlspecialchars($headerT('Dashboard'), ENT_QUOTES, 'UTF-8') ?>" aria-label="<?= htmlspecialchars($headerT('M-CARE Dashboard'), ENT_QUOTES, 'UTF-8') ?>">
-            <img src="assets/uploads/logo/mcare-logo.svg" alt="M-CARE" class="mcare-logo-img" width="140" height="36">
+            <img src="assets/uploads/logo/mcare-logo.png" alt="M-CARE" class="mcare-logo-img" style="height:34px;width:auto;max-width:none;object-fit:contain;">
         </a>
     </div>
 

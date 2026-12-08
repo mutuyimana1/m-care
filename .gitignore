@@ -13,11 +13,10 @@ config.bat
 node_modules
 
 # Local secrets and environment overrides
-.env
-.env.*
 !.env.example
 mobile/.env
 vonage_private.key
 
-# Local runtime uploads
-assets/uploads/
+# Local runtime uploads (keep tracked brand logo assets)
+assets/uploads/*
+!assets/uploads/logo/
