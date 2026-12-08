@@ -51,8 +51,9 @@ $page_title=match($outboundPage){'requests'=>'Urgent and call-back requests','hi
                         <div class="col-md-3"><select id="vonage-script" class="form-control" name="ivr_script_key"><option value="maternal_wellbeing"><?=$e($t('Maternal wellbeing and follow-up'))?></option><option value="danger_signs"><?=$e($t('Danger signs and urgent care'))?></option></select></div>
                     </div>
                     <div class="form-group">
-                        <div class="col-md-offset-2 col-md-4">
+                        <div class="col-md-offset-2 col-md-6">
                             <button type="submit" class="btn btn-primary"><i class="fa fa-phone"></i> <?=$e($t('Call now'))?></button>
+                            <a href="auto_call_schedule" class="btn btn-default" style="margin-left:6px;"><i class="fa fa-calendar-plus-o"></i> <?=$e($t('Schedule calls'))?></a>
                         </div>
                     </div>
                 </form>
