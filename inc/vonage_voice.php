@@ -10,10 +10,14 @@ function mcare_vonage_config(): array
     $apiKey = $env('VONAGE_API_KEY');
     $publicBase = rtrim($env('MCARE_PUBLIC_BASE_URL'), '/');
     $from = preg_replace('/[^0-9]/', '', $env('VONAGE_CALLER_ID'));
+    $answerUrl  = $env('VONAGE_ANSWER_URL')   ?: $publicBase.'/voice/answer.php';
+    $eventUrl   = $env('VONAGE_EVENT_URL')    ?: $publicBase.'/voice/event.php';
+    $fallbackUrl= $env('VONAGE_FALLBACK_URL') ?: $publicBase.'/voice/fallback.php';
+    $region     = $env('VONAGE_REGION');
     if ($appId === '' || !is_file($privateKeyPath) || !is_readable($privateKeyPath) || $signatureSecret === '' || $apiKey === '' || $publicBase === '' || !str_starts_with($publicBase, 'https://') || strlen((string)$from) < 7) {
         throw new RuntimeException('Vonage calling is not configured. Set the Application ID, private-key path, API key, webhook signature secret, authorized caller ID, and public HTTPS URL.');
     }
-    return compact('appId', 'privateKeyPath', 'signatureSecret', 'apiKey', 'publicBase', 'from');
+    return compact('appId', 'privateKeyPath', 'signatureSecret', 'apiKey', 'publicBase', 'from', 'answerUrl', 'eventUrl', 'fallbackUrl', 'region');
 }
 
 function mcare_vonage_b64url(string $value): string
@@ -35,7 +39,9 @@ function mcare_vonage_jwt(array $config): string
 function mcare_vonage_request(array $config, string $method, string $path, ?array $body = null): array
 {
     if (!function_exists('curl_init')) throw new RuntimeException('PHP cURL is required for Vonage Voice API requests.');
-    $curl = curl_init('https://api.nexmo.com/v1/'.ltrim($path, '/'));
+    $region = trim((string)($config['region'] ?? ''));
+    $host   = ($region !== '') ? 'https://'.$region.'.api.vonage.com' : 'https://api.nexmo.com';
+    $curl = curl_init($host.'/v1/'.ltrim($path, '/'));
     $headers = ['Authorization: Bearer '.mcare_vonage_jwt($config), 'Accept: application/json'];
     if ($body !== null) $headers[] = 'Content-Type: application/json';
     curl_setopt_array($curl, [CURLOPT_CUSTOMREQUEST=>$method,CURLOPT_HTTPHEADER=>$headers,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>15,CURLOPT_POSTFIELDS=>$body===null?null:json_encode($body, JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);

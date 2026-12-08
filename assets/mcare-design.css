@@ -427,9 +427,8 @@ html.sidebar-left-collapsed .nav-main > ul > li > a > i { margin: 0; }
     padding: 0 12px !important;
     background: #fff !important;
 }
-.header .mcare-header-logo { height: 42px; }
-.header .mcare-logo-mark { width: 25px; height: 25px; }
-.header .mcare-logo-name { color: #17452d; font-size: 15px; letter-spacing: .06em; }
+.header .mcare-header-logo { height: 42px; display:flex; align-items:center; }
+.header .mcare-logo-img { height: 34px; width: auto; display:block; }
 .header .header-right { height: 42px; padding-right: 10px; }
 .header .mch-icon-btn { width: 30px; height: 30px; font-size: 14px; }
 .header .mch-lang-select { height: 27px; padding: 2px 6px; font-size: 10px; }

@@ -1,7 +1,8 @@
 <?php
 require_once __DIR__.'/inc/connect.php'; require_once __DIR__.'/inc/auth.php';
+require_once __DIR__.'/inc/report_analysis.php';
 $configs = [
-'alerts'=>['Alerts','tbl_alerts','alert_id',"SELECT a.alert_id,a.report_id,a.alert_level,a.alert_message,a.status,a.created_at,a.acknowledged_at,a.facility_id,m.mother_id,CONCAT(m.f_name,' ',m.l_name) mother,m.phone,r.reference_code,r.symptoms_json,r.severity,r.onset_at,ra.summary_text report_summary,ra.review_status analysis_review_status FROM tbl_alerts a JOIN tbl_mothers m ON m.mother_id=a.mother_id LEFT JOIN tbl_symptom_reports r ON r.report_id=a.report_id LEFT JOIN tbl_report_analyses ra ON ra.report_id=r.report_id ORDER BY CASE a.alert_level WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END,a.created_at DESC",['Mother','mother','text'],'workflow'],
+'alerts'=>['Alerts','tbl_alerts','alert_id',"SELECT a.alert_id,a.report_id,a.alert_level,a.alert_message,a.status,a.created_at,a.acknowledged_at,a.facility_id,m.mother_id,CONCAT(m.f_name,' ',m.l_name) mother,m.phone,r.reference_code,r.symptoms_json,r.severity,r.onset_at,ra.summary_text report_summary,ra.findings_json report_findings,ra.review_status analysis_review_status FROM tbl_alerts a JOIN tbl_mothers m ON m.mother_id=a.mother_id LEFT JOIN tbl_symptom_reports r ON r.report_id=a.report_id LEFT JOIN tbl_report_analyses ra ON ra.report_id=r.report_id ORDER BY CASE a.alert_level WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END,a.created_at DESC",['Mother','mother','text'],'workflow'],
 'referrals'=>['Referrals','tbl_referrals','referral_id',"SELECT r.referral_id,r.mother_id,r.referral_date,r.referral_reason,r.status,r.outcome,r.outcome_notes,r.arrival_confirmed,r.transport_arranged,CONCAT(m.f_name,' ',m.l_name) mother,m.phone,f.facility_name facility FROM tbl_referrals r JOIN tbl_mothers m ON m.mother_id=r.mother_id LEFT JOIN tbl_facilities f ON f.facility_id=r.referred_to_facility ORDER BY r.referral_date DESC",['Mother','mother','text'],'referrals'],
 'chw_visits'=>['CHW Home Visits','tbl_chw_visits','visit_id',"SELECT v.visit_id,v.visit_date,v.visit_type,v.contact_method,v.contact_result,v.visit_notes,v.mother_condition,v.action_taken,v.next_visit_date,m.mother_id,CONCAT(m.f_name,' ',m.l_name) mother,m.phone,CONCAT(u.f_name,' ',u.l_name) chw FROM tbl_chw_visits v JOIN tbl_mothers m ON m.mother_id=v.mother_id JOIN tbl_users u ON u.u_id=v.chw_id ORDER BY v.visit_date DESC",['Mother','mother','text'],'visits'],
 'messages'=>['Secure Messages','tbl_messages','message_id',"SELECT x.message_id,x.mother_id,x.subject,x.message_body,x.sent_at,x.is_read,CONCAT(s.f_name,' ',s.l_name) sender,CONCAT(r.f_name,' ',r.l_name) receiver,CONCAT(m.f_name,' ',m.l_name) mother FROM tbl_messages x JOIN tbl_users s ON s.u_id=x.sender_id JOIN tbl_users r ON r.u_id=x.receiver_id LEFT JOIN tbl_mothers m ON m.mother_id=x.mother_id WHERE x.sender_id=".(int)$_SESSION['u_id']." OR x.receiver_id=".(int)$_SESSION['u_id']." ORDER BY x.sent_at DESC",['Subject','subject','text'],'messages'],
@@ -95,6 +96,43 @@ if ((int)$_SESSION['log_role'] === 3 && in_array($key, ['alerts','referrals','ch
  elseif($key==='report_maternal') $select=preg_replace('/ GROUP BY /',' WHERE m.facility_id='.$fid.' GROUP BY ',$select,1);
 }
 if($key==='alerts'){$allowedLevels=['critical','high','medium','low'];$allowedStatuses=['open','acknowledged','escalated','closed'];$level=$_GET['level']??'';$statusFilter=$_GET['status']??'';$parts=[];if(in_array($level,$allowedLevels,true))$parts[]="a.alert_level='".$level."'";if(in_array($statusFilter,$allowedStatuses,true))$parts[]="a.status='".$statusFilter."'";if($parts){$connector=strpos($select,' WHERE ')!==false?' AND ':' WHERE ';$select=preg_replace('/ ORDER BY CASE/', $connector.implode(' AND ',$parts).' ORDER BY CASE', $select,1);}}
+function mcare_alert_clinical_cues(array $symptomNames, ?array $latestAnc, string $lang='en'): string {
+    // Always match against English names for logic; symptomNames may be translated
+    // so we use the raw English names passed separately via $symptomNamesEn
+    // — but here we receive whatever names are passed, so normalise to lowercase
+    $names = array_map('strtolower', $symptomNames);
+    $has = static function(string ...$terms) use ($names): bool {
+        foreach ($names as $n) foreach ($terms as $t) if (str_contains($n, $t)) return true;
+        return false;
+    };
+    $sys = isset($latestAnc['bp_systolic']) ? (int)$latestAnc['bp_systolic'] : 0;
+    $dia = isset($latestAnc['bp_diastolic']) ? (int)$latestAnc['bp_diastolic'] : 0;
+    if ($has('headache','blurred','convulsion','swelling') && ($sys >= 140 || $dia >= 90))
+        $cue = ['en'=>'High blood pressure with danger signs. May need urgent care for pre-eclampsia.','rw'=>'Umuvuduko w\'amaraso uri hejuru hamwe n\'ibimenyetso by\'akaga. Ashobora gukeneye ubuvuzi bwihutirwa bwa pre-eclampsia.'];
+    elseif ($has('headache','blurred','convulsion','swelling'))
+        $cue = ['en'=>'Danger signs present. Check blood pressure immediately.','rw'=>'Ibimenyetso by\'akaga biraboneka. Banza ugenzure umuvuduko w\'amaraso.'];
+    elseif ($sys >= 160 || $dia >= 110)
+        $cue = ['en'=>'Very high blood pressure recorded. Needs urgent review.','rw'=>'Umuvuduko w\'amaraso uri hejuru cyane wanditswe. Akeneye isuzuma ryihutirwa.'];
+    elseif ($has('bleeding') && $has('abdominal','pain'))
+        $cue = ['en'=>'Bleeding with abdominal pain. Needs immediate assessment.','rw'=>'Kuva amaraso hamwe n\'ububabare mu nda. Akeneye isuzuma ryihutirwa.'];
+    elseif ($has('bleeding','vaginal'))
+        $cue = ['en'=>'Vaginal bleeding reported. Needs prompt clinical review.','rw'=>'Kuva amaraso mu gitsina byatangajwe. Akeneye isuzuma ry\'inzobere vuba.'];
+    elseif ($has('leaking','fluid'))
+        $cue = ['en'=>'Possible water breaking. Assess for labour or infection risk.','rw'=>'Amazi ashobora kuba avuye. Suzuma niba inda itangiye cyangwa hari ibyorezo.'];
+    elseif ($has('fetal','movement','reduced'))
+        $cue = ['en'=>'Baby movements reduced. Fetal wellbeing check needed.','rw'=>'Ingendo z\'umwana zagabanutse. Isuzuma ry\'imibereho y\'umwana rirakenewe.'];
+    elseif ($has('fever') && $has('urination'))
+        $cue = ['en'=>'Fever with painful urination. May indicate urinary infection.','rw'=>'Umuriro hamwe n\'ububabare mu nkari. Bishobora kwerekana ibyorezo byo mu nkari.'];
+    elseif ($has('fever'))
+        $cue = ['en'=>'Fever present. Screen for malaria or infection.','rw'=>'Umuriro uraboneka. Suzuma malariya cyangwa ibyorezo.'];
+    elseif ($has('breathing','chest'))
+        $cue = ['en'=>'Breathing or chest symptoms. Needs clinical assessment.','rw'=>'Ibimenyetso byo guhumeka cyangwa mu gatuza. Akeneye isuzuma ry\'inzobere.'];
+    elseif ($has('dizziness','fatigue','vomiting'))
+        $cue = ['en'=>'General discomfort reported. Monitor closely and reassess.','rw'=>'Uburibwe busanzwe butangajwe. Kurikirana hafi usubire gusuzuma.'];
+    else
+        $cue = ['en'=>'Review symptoms with full clinical picture.','rw'=>'Suzuma ibimenyetso hamwe n\'amakuru yose y\'ubuvuzi.'];
+    return $cue[$lang] ?? $cue['en'];
+}
 $rows=$db->query($select)->fetchAll(PDO::FETCH_ASSOC);$nutritionHasTranslation=[];if($key==='nutrition_content'){$translationGroups=[];foreach($db->query('SELECT content_id,trimester,content_type,language FROM tbl_nutrition_content ORDER BY content_id')->fetchAll(PDO::FETCH_ASSOC) as $translationRow){$groupKey=(string)$translationRow['trimester'].'|'.(string)$translationRow['content_type'];$translationGroups[$groupKey][$translationRow['language']][]=(int)$translationRow['content_id'];}foreach($translationGroups as $languageGroup){$englishIds=$languageGroup['en']??[];$rwIds=$languageGroup['rw']??[];$pairedCount=min(count($englishIds),count($rwIds));for($pairIndex=0;$pairIndex<$pairedCount;$pairIndex++){$nutritionHasTranslation[$englishIds[$pairIndex]]=true;$nutritionHasTranslation[$rwIds[$pairIndex]]=true;}}} $mothers=$db->query("SELECT mother_id,CONCAT(f_name,' ',l_name) name FROM tbl_mothers WHERE is_active=1".((int)$_SESSION['log_role']===3 ? ' AND chw_id='.(int)$_SESSION['u_id'] : (in_array((int)$_SESSION['log_role'],[2,4],true) ? ' AND facility_id='.(int)($_SESSION['facility_id']??0) : ''))." ORDER BY f_name")->fetchAll(PDO::FETCH_ASSOC);
 $page_title=$title; include 'inc/links.php'; include 'inc/header.php';
 ?>
@@ -121,37 +159,53 @@ $page_title=$title; include 'inc/links.php'; include 'inc/header.php';
   <header class="panel-heading"><h2 class="panel-title"><i class="fa fa-exclamation-triangle"></i> Alerts</h2></header>
   <div class="panel-body"><div class="table-responsive">
     <table class="table table-bordered table-striped mb-none">
-      <thead><tr><th><?=$t('Priority')?></th><th><?=$t('Mother')?></th><th><?=$t('Reference')?></th><th><?=$t('Symptoms')?></th><th><?=$t('Summary')?></th><th><?=$t('Date')?></th><th><?=$t('Status')?></th><th><?=$t('Actions')?></th></tr></thead>
+      <thead><tr><th><?=$t('Priority')?></th><th><?=$t('Mother')?></th><th><?=$t('Reference')?></th><th style="min-width:220px"><?=$t('Symptoms')?></th><th><?=$t('Summary')?></th><th style="min-width:300px"><?=$t('Clinical Cues')?></th><th style="min-width:150px"><?=$t('Date')?></th><th><?=$t('Status')?></th><th style="width:130px"><?=$t('Actions')?></th></tr></thead>
       <tbody>
       <?php foreach($rows as $row):
         $sids=json_decode((string)($row['symptoms_json']??''),true)?:[];
         $symptomNames=[];
-        if($sids){$symptomQuery=$db->prepare('SELECT symptom_name FROM tbl_symptoms WHERE symptom_id IN ('.implode(',',array_fill(0,count($sids),'?')).') ORDER BY symptom_name');$symptomQuery->execute(array_map('intval',$sids));$symptomNames=$symptomQuery->fetchAll(PDO::FETCH_COLUMN);}
+        $symptomNamesEn=[];
+        $symptomTranslations=[];
+        if($sids){
+          $symptomCol=$uiLang==='rw'?'COALESCE(symptom_name_rw,symptom_name)':'symptom_name';
+          $symptomQuery=$db->prepare('SELECT '.$symptomCol.', symptom_name FROM tbl_symptoms WHERE symptom_id IN ('.implode(',',array_fill(0,count($sids),'?')).') ORDER BY symptom_name');
+          $symptomQuery->execute(array_map('intval',$sids));
+          foreach($symptomQuery->fetchAll(PDO::FETCH_NUM) as $sr){$symptomNames[]=$sr[0];$symptomNamesEn[]=$sr[1];$symptomTranslations[(string)$sr[1]]=(string)$sr[0];}
+        }
         $priorityClass=['critical'=>'danger','high'=>'warning','medium'=>'info','low'=>'default'][$row['alert_level']]??'default';
-        $summaryText=trim(preg_replace('/\\s+/', ' ', strip_tags((string)($row['report_summary']?:$row['alert_message']))));
-        if(strlen($summaryText)>180)$summaryText=substr($summaryText,0,177).'…';
+        $reportFindings=json_decode((string)($row['report_findings']??''),true);
+        $summaryText=is_array($reportFindings)
+          ? mcare_format_report_analysis_summary($reportFindings,(string)($row['reference_code']??''),$symptomTranslations,$uiLang)
+          : '';
+        if($summaryText==='')$summaryText=trim(preg_replace('/\\s+/', ' ', strip_tags((string)($row['report_summary']?:$row['alert_message']))));
+        if(mb_strlen($summaryText,'UTF-8')>180)$summaryText=mb_substr($summaryText,0,177,'UTF-8').'…';
       ?>
+        <?php
+          $latestAncRow = null;
+          $ancQ = $db->prepare('SELECT bp_systolic,bp_diastolic FROM tbl_anc_visits WHERE mother_id=? ORDER BY visit_date DESC LIMIT 1');
+          $ancQ->execute([(int)$row['mother_id']]);
+          $latestAncRow = $ancQ->fetch(PDO::FETCH_ASSOC) ?: null;
+          $clinicalCues = mcare_alert_clinical_cues($symptomNamesEn, $latestAncRow, $uiLang);
+        ?>
         <tr>
           <td><span class="label label-<?=$priorityClass?>"><?=$e($te($row['alert_level']))?></span></td>
           <td><a href="mother_profile?id=<?=(int)$row['mother_id']?>"><?=$e($row['mother'])?></a><br><small class="text-muted"><?=$e($row['phone'])?></small></td>
           <td><?=$e($row['reference_code']?:'Alert #'.$row['alert_id'])?></td>
           <td><?=$e(implode(', ',$symptomNames)?:$t('No symptom details'))?></td>
           <td style="min-width:220px;max-width:340px;white-space:normal"><?=$e($summaryText?:$t('No summary available'))?></td>
+          <td style="min-width:300px;max-width:420px;white-space:normal"><?=$e($clinicalCues)?></td>
           <td><?=$e(date('d M Y H:i',strtotime($row['created_at'])))?></td>
           <td><span class="label label-<?=$row['status']==='closed'?'default':($row['status']==='open'?'danger':'primary')?>"><?=$e($te($row['status']))?></span></td>
           <td style="min-width:330px">
             <a class="btn btn-xs btn-info" href="alert_details?id=<?=(int)$row['alert_id']?>"><i class="fa fa-eye"></i> <?=$t('View details')?></a>
-            <?php if($row['status']!=='closed'): ?><form method="post" class="form-inline" style="display:inline-block;margin:3px 0 0;">
+            <?php if($row['status']!=='closed'): ?><form method="post" style="display:inline-block;margin:3px 0 0;">
               <input type="hidden" name="_csrf" value="<?=$e($_SESSION['csrf_token'])?>"><input type="hidden" name="id" value="<?=(int)$row['alert_id']?>">
-              <button name="action" value="ack" class="btn btn-xs btn-primary"><?=$t('Acknowledge')?></button>
               <button name="action" value="close" class="btn btn-xs btn-success"><?=$t('Close')?></button>
-              <select name="escalated_to" class="form-control input-sm" aria-label="<?=$t('Escalate alert to')?>"><option value=""><?=$t('Escalate to…')?></option><?php foreach($db->query('SELECT u_id,f_name,l_name FROM tbl_users WHERE is_active=1 AND log_role IN (1,2,4)'.$staffFacilityFilter)->fetchAll(PDO::FETCH_ASSOC) as $u): ?><option value="<?=$u['u_id']?>"><?=$e($u['f_name'].' '.$u['l_name'])?></option><?php endforeach; ?></select>
-              <button name="action" value="escalate" class="btn btn-xs btn-danger"><?=$t('Escalate')?></button>
             </form><?php endif; ?>
           </td>
         </tr>
       <?php endforeach; ?>
-      <?php if(!$rows): ?><tr><td colspan="8" class="text-center text-muted"><?=$t('No alerts match these filters.')?></td></tr><?php endif; ?>
+      <?php if(!$rows): ?><tr><td colspan="9" class="text-center text-muted"><?=$t('No alerts match these filters.')?></td></tr><?php endif; ?>
       </tbody>
     </table>
   </div></div>

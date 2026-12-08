@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/inc/connect.php';
 require_once __DIR__ . '/inc/auth.php';
+require_once __DIR__ . '/inc/report_analysis.php';
 
 $role = (int)($_SESSION['log_role'] ?? 0);
 if (!in_array($role, [1, 2, 3, 4], true)) {
@@ -33,7 +34,7 @@ $query = $db->prepare("SELECT a.alert_id,a.alert_level,a.alert_message,a.status,
         r.symptom_pattern,r.worsening,r.already_sought_care,r.reported_temperature,
         r.reported_systolic,r.reported_diastolic,r.additional_notes,r.status AS report_status,
         CONCAT(reporter.f_name,' ',reporter.l_name) AS reporter_name,
-        ra.summary_text,ra.review_status,ra.review_note,ra.analysis_version,ra.generated_at
+        ra.summary_text,ra.findings_json,ra.review_status,ra.review_note,ra.analysis_version,ra.generated_at
     FROM tbl_alerts a
     JOIN tbl_mothers m ON m.mother_id=a.mother_id
     LEFT JOIN tbl_facilities f ON f.facility_id=COALESCE(a.facility_id,m.facility_id)
@@ -53,14 +54,24 @@ if (!$alert) {
 
 $symptomIds = json_decode((string)($alert['symptoms_json'] ?? ''), true) ?: [];
 $symptoms = [];
+$symptomTranslations = [];
 if ($symptomIds) {
     $symptomIds = array_values(array_unique(array_filter(array_map('intval', $symptomIds))));
     if ($symptomIds) {
-        $symptomQuery = $db->prepare('SELECT symptom_name FROM tbl_symptoms WHERE symptom_id IN (' . implode(',', array_fill(0, count($symptomIds), '?')) . ') ORDER BY symptom_name');
+        $symptomNameColumn = $uiLang === 'rw' ? 'COALESCE(symptom_name_rw,symptom_name)' : 'symptom_name';
+        $symptomQuery = $db->prepare('SELECT ' . $symptomNameColumn . ',symptom_name FROM tbl_symptoms WHERE symptom_id IN (' . implode(',', array_fill(0, count($symptomIds), '?')) . ') ORDER BY symptom_name');
         $symptomQuery->execute($symptomIds);
-        $symptoms = $symptomQuery->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($symptomQuery->fetchAll(PDO::FETCH_NUM) as $symptomRow) {
+            $symptoms[] = $symptomRow[0];
+            $symptomTranslations[(string)$symptomRow[1]] = (string)$symptomRow[0];
+        }
     }
 }
+$reportFindings = json_decode((string)($alert['findings_json'] ?? ''), true);
+$localizedSummary = is_array($reportFindings)
+    ? mcare_format_report_analysis_summary($reportFindings, (string)($alert['reference_code'] ?? ''), $symptomTranslations, $uiLang)
+    : '';
+if ($localizedSummary === '') $localizedSummary = (string)($alert['summary_text'] ?? '');
 
 $eventsQuery = $db->prepare("SELECT e.event_type,e.event_note,e.created_at,
         CONCAT(actor.f_name,' ',actor.l_name) AS actor_name,
@@ -173,8 +184,8 @@ $priorityClass = ['critical'=>'danger','high'=>'warning','medium'=>'info','low'=
     <section class="panel">
       <header class="panel-heading"><h2 class="panel-title"><i class="fa fa-stethoscope"></i> Review Summary</h2></header>
       <div class="panel-body">
-        <?php if ($alert['summary_text']): ?>
-          <p><?= nl2br($e($alert['summary_text'])) ?></p>
+        <?php if ($localizedSummary !== ''): ?>
+          <p><?= nl2br($e($localizedSummary)) ?></p>
           <p class="text-muted">Review status: <?= $display($alert['review_status']) ?> · Generated <?= $dateTime($alert['generated_at']) ?> · <?= $display($alert['analysis_version']) ?></p>
           <?php if ($alert['review_note']): ?><p><strong>Reviewer note</strong><br><?= nl2br($e($alert['review_note'])) ?></p><?php endif; ?>
           <small class="text-muted">Structured intake summary for professional review; not a diagnosis.</small>

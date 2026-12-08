@@ -82,8 +82,6 @@ try {
     try { $config = mcare_vonage_config(); }
     catch (Throwable $e) { vonage_api_json(['ok' => false, 'error' => $e->getMessage()], 503); }
 
-    $webhook = $config['publicBase'] . '/voice/';
-
     if (!preg_match('~^https://[^/]+(?:/[^?#]*)?$~i', $config['publicBase']))
         vonage_api_json(['ok' => false, 'error' => 'MCARE_PUBLIC_BASE_URL must be a public HTTPS URL.'], 503);
 
@@ -188,9 +186,9 @@ try {
     $request = [
         'to'            => [['type' => 'phone', 'number' => $number]],
         'from'          => ['type' => 'phone', 'number' => $config['from']],
-        'answer_url'    => [$webhook . 'answer.php?' . $webhookQuery],
+        'answer_url'    => [$config['answerUrl']   . '?' . $webhookQuery],
         'answer_method' => 'GET',
-        'event_url'     => [$webhook . 'event.php?' . $webhookQuery],
+        'event_url'     => [$config['eventUrl']    . '?' . $webhookQuery],
         'event_method'  => 'POST',
         'ringing_timer' => 35,
         'length_timer'  => 300,

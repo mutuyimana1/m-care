@@ -11,3 +11,13 @@ __pycache__/
 ai_service/kinyarwanda_asr/model/model.safetensors
 config.bat
 node_modules
+
+# Local secrets and environment overrides
+.env
+.env.*
+!.env.example
+mobile/.env
+vonage_private.key
+
+# Local runtime uploads
+assets/uploads/

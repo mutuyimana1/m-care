@@ -72,6 +72,104 @@ function mcare_create_report_analysis(PDO $db, int $reportId, int $motherId, str
     return ['summary_text' => $summary, 'findings' => $findings, 'prior_reports_reviewed' => count($priorRows)];
 }
 
+/** Present generated report findings in the staff UI language without translating free-text notes. */
+function mcare_format_report_analysis_summary(array $findings, string $reference, array $symptomTranslations, string $language): string
+{
+    if (($findings['summary_kind'] ?? '') !== 'structured_intake_only') return '';
+
+    $rw = $language === 'rw';
+    $translateSymptoms = static function (array $names) use ($rw, $symptomTranslations): array {
+        $names = array_map('strval', $names);
+        if (!$rw) return $names;
+        return array_map(static fn(string $name): string => $symptomTranslations[$name] ?? $name, $names);
+    };
+    $symptoms = $translateSymptoms(is_array($findings['reported_symptoms'] ?? null) ? $findings['reported_symptoms'] : []);
+    $parts = [$rw
+        ? 'Incamake yakozwe na sisitemu kuri raporo ' . $reference . '.'
+        : 'Automated intake summary for report ' . $reference . '.'];
+    $parts[] = ($rw ? 'Ibimenyetso byagaragajwe: ' : 'Reported symptoms: ')
+        . ($symptoms ? implode(', ', $symptoms) : ($rw ? 'nta na kimwe cyatoranyijwe' : 'none selected')) . '.';
+
+    $severity = strtolower((string)($findings['self_described_severity'] ?? ''));
+    if ($severity !== '') {
+        $severityLabel = $rw
+            ? (['mild'=>'Byoroheje','moderate'=>'Biringaniye','severe'=>'Bikabije'][$severity] ?? $severity)
+            : ucfirst($severity);
+        $parts[] = ($rw ? 'Ubukana bw’ibimenyetso umurwayi yivugiye: ' : 'Self-described severity: ') . $severityLabel . '.';
+    }
+
+    $pattern = (string)($findings['symptom_pattern'] ?? '');
+    if ($pattern !== '') {
+        $patternLabel = $rw
+            ? (['continuous'=>'Bihoraho','comes_goes'=>'Biraza bikagenda'][$pattern] ?? str_replace('_', ' ', $pattern))
+            : str_replace('_', ' ', $pattern);
+        $parts[] = ($rw ? 'Uko ibimenyetso byagiye bigenda: ' : 'Reported pattern: ') . $patternLabel . '.';
+    }
+
+    $parts[] = ($rw ? 'Yavuze ko ibimenyetso birushaho gukomera: ' : 'Worsening reported: ')
+        . (!empty($findings['worsening_reported']) ? ($rw ? 'yego' : 'yes') : ($rw ? 'oya' : 'no')) . '.';
+    $parts[] = ($rw ? 'Yavuze ko yamaze gushaka ubuvuzi: ' : 'Care already sought: ')
+        . (!empty($findings['care_already_sought']) ? ($rw ? 'yego' : 'yes') : ($rw ? 'oya' : 'no')) . '.';
+
+    $measurements = [];
+    foreach (is_array($findings['measurements_entered'] ?? null) ? $findings['measurements_entered'] : [] as $measurement) {
+        $measurement = (string)$measurement;
+        if ($rw && str_starts_with($measurement, 'temperature ')) {
+            $measurement = 'ubushyuhe ' . substr($measurement, strlen('temperature '));
+        } elseif ($rw && str_starts_with($measurement, 'blood pressure ')) {
+            $measurement = 'umuvuduko w’amaraso ' . substr($measurement, strlen('blood pressure '));
+        }
+        $measurements[] = $measurement;
+    }
+    if ($measurements) $parts[] = ($rw ? 'Ibipimo byatanzwe: ' : 'Measurements entered: ') . implode('; ', $measurements) . '.';
+
+    $maxWeight = (int)($findings['catalogue_max_weight'] ?? 0);
+    if ($maxWeight > 0) {
+        $parts[] = $rw
+            ? 'Uburemere ntarengwa bw’ibimenyetso mu rutonde: ' . $maxWeight . ' (amakuru akoreshwa mu kohereza raporo gusa).'
+            : 'Configured symptom-catalogue maximum weight: ' . $maxWeight . ' (routing metadata only).';
+    }
+
+    $notes = trim((string)($findings['additional_description_excerpt'] ?? ''));
+    if ($notes !== '') {
+        $parts[] = ($rw
+            ? 'Ibisobanuro by’inyongera mu magambo y’uwatanze raporo: “'
+            : 'Additional description in the reporter’s original wording: “') . $notes . '”.';
+    }
+
+    $priorCount = (int)($findings['prior_reports_reviewed'] ?? 0);
+    $repeatedNames = $translateSymptoms(is_array($findings['previously_reported_selected_symptoms'] ?? null)
+        ? $findings['previously_reported_selected_symptoms']
+        : []);
+    if ($rw) {
+        $priorPart = 'Raporo zabanje zasuzumwe: ' . $priorCount . ' muri raporo ziheruka.';
+        $priorPart .= $repeatedNames
+            ? ' Ibimenyetso byigeze gutangazwa byongeye gutoranywa: ' . implode(', ', $repeatedNames) . '.'
+            : ' Nta bimenyetso byo muri urwo rutonde byari byaratoranyijwe muri izo raporo.';
+    } else {
+        $priorPart = 'Prior reports reviewed: ' . $priorCount . ' most recent report(s).';
+        $priorPart .= $repeatedNames
+            ? ' Previously reported symptom(s) also selected: ' . implode(', ', $repeatedNames) . '.'
+            : ' No overlap with the selected catalogue symptoms was found in those records.';
+    }
+    $parts[] = $priorPart;
+
+    $missingLabels = $rw
+        ? ['onset time'=>'igihe byatangiriye','self-described severity'=>'ubukana bwavuzwe n’umurwayi','additional description'=>'ibisobanuro by’inyongera']
+        : [];
+    $missing = [];
+    foreach (is_array($findings['information_not_provided'] ?? null) ? $findings['information_not_provided'] : [] as $item) {
+        $item = (string)$item;
+        $missing[] = $rw ? ($missingLabels[$item] ?? $item) : $item;
+    }
+    if ($missing) $parts[] = ($rw ? 'Amakuru atatanzwe: ' : 'Not provided: ') . implode(', ', $missing) . '.';
+
+    $parts[] = $rw
+        ? 'Iyi ncamake isubiramo amakuru yatanzwe n’ibyabonetse muri raporo zabanje. Si isuzuma ry’indwara cyangwa icyemezo cy’ubuvuzi; igomba gusuzumwa n’umukozi w’ubuzima ubifitiye ubushobozi.'
+        : 'This summary restates submitted fields and recent report overlap. It is not a diagnosis or clinical triage decision; a qualified health worker must review it.';
+    return implode(' ', $parts);
+}
+
 /** Notify administrators plus the mother's assigned CHW and facility care staff. */
 function mcare_notify_report_reviewers(PDO $db, array $mother, int $reportId, string $reference, string $priority): array
 {

@@ -95,6 +95,7 @@ $roleLabel  = $_($roleLabels[$role] ?? 'User');
                         ['outbound_requests',  'fa-reply',        'Call-back requests'],
                         ['outbound_history',   'fa-list-alt',     'Call history'],
                         ['outbound_terminate', 'fa-phone-square', 'Terminate active calls'],
+                        ['auto_call_schedule', 'fa-calendar',     'Auto Call Schedule'],
                     ], $currentPage, $_); ?>
                     <?php endif; ?>
 
