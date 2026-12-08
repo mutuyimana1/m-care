@@ -41,13 +41,13 @@ function sb_divider(string $label, callable $t): void {
 }
 
 $roleAccents = [1=>'#e74c3c',2=>'#2980b9',3=>'#27ae60',4=>'#8e44ad',5=>'#e91e8c'];
-$roleAccent  = $roleAccents[$role] ?? '#147d78';
+$roleAccent  = $roleAccents[$role] ?? '#c486f8';
 $userInitials = strtoupper(substr($_SESSION['firstname'] ?? 'U', 0, 1) . substr($_SESSION['lastname'] ?? '', 0, 1));
 $userName = htmlspecialchars(trim(($_SESSION['firstname'] ?? '') . ' ' . ($_SESSION['lastname'] ?? '')));
 $roleLabels = [1=>'Administrator',2=>'Healthcare Professional',3=>'Community Health Worker',4=>'Supervisor',5=>'Mother Portal'];
 $roleLabel  = $_($roleLabels[$role] ?? 'User');
 ?>
-<aside id="sidebar-left" class="sidebar-left" style="--sidebar-background:#053b20;--role-accent:<?= $roleAccent ?>">
+<aside id="sidebar-left" class="sidebar-left" style="--sidebar-background:#2e1a47;--role-accent:<?= $roleAccent ?>">
 
     <!-- Sidebar header — exact structure theme JS expects for collapse toggle -->
     <div class="sidebar-header">

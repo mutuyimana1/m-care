@@ -21,7 +21,8 @@ if (!isset($uiLang) && isset($_SESSION['u_id'])) {
 		<!-- Mobile Metas -->
 		<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 
-		<link rel="shortcut icon" href="assets/uploads/logo/<?php echo $com_logo; ?>" type="image/x-icon" />
+		<link rel="icon" href="assets/uploads/logo/mcare-icon.png" type="image/png" />
+		<link rel="shortcut icon" href="assets/uploads/logo/mcare-icon.png" type="image/png" />
 
 		<!-- Vendor CSS -->
 		<link rel="stylesheet" href="assets/vendor/bootstrap/css/bootstrap.css" />
@@ -42,7 +43,7 @@ if (!isset($uiLang) && isset($_SESSION['u_id'])) {
 		<?php endif; ?>
 
 		<!-- Theme CSS -->
-		<link rel="stylesheet" href="assets/stylesheets/theme.css" />
+		<link rel="stylesheet" href="assets/stylesheets/theme.css?v=24" />
 
 		<!-- Skin CSS -->
 		<link rel="stylesheet" href="assets/stylesheets/skins/default.css" />
@@ -51,7 +52,7 @@ if (!isset($uiLang) && isset($_SESSION['u_id'])) {
 		<link rel="stylesheet" href="assets/stylesheets/theme-custom.css" />
 
 		<!-- M-CARE Custom CSS -->
-		<link rel="stylesheet" href="assets/mcare-design.css?v=23" />
+		<link rel="stylesheet" href="assets/mcare-design.css?v=25" />
 		<?php if (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'mother_roadmap.php'): ?>
 		<link rel="stylesheet" href="assets/care_roadmap.css" />
 		<?php endif; ?>
